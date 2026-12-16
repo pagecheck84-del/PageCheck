@@ -5,6 +5,14 @@ import { describe, expect, it } from "vitest";
 import { newDb } from "pg-mem";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
+const baselineMigration = readFileSync(
+  "prisma/migrations/20261216230000_phase1_baseline/migration.sql",
+  "utf8",
+);
+const phase2Migration = readFileSync(
+  "prisma/migrations/20261217000000_phase2_auth/migration.sql",
+  "utf8",
+);
 
 describe("Phase 1 Prisma baseline", () => {
   it("preserves Laravel role values exactly", () => {
@@ -46,9 +54,17 @@ describe("Phase 1 Prisma baseline", () => {
     expect(schema).toContain("riskIpHash");
   });
 
-  it("does not include future operational tables in the exact legacy baseline", () => {
+  it("keeps operational tables out of the exact legacy baseline migration", () => {
+    expect(baselineMigration).not.toMatch(/CREATE TABLE "rate_limit_windows"/);
+    expect(baselineMigration).not.toMatch(/CREATE TABLE "auth_sessions"/);
+    expect(baselineMigration).not.toMatch(/CREATE TABLE "email_verification_tokens"/);
+  });
+
+  it("adds authentication operational tables only in the Phase 2 migration", () => {
+    expect(phase2Migration).toMatch(/CREATE TABLE "rate_limit_windows"/);
+    expect(phase2Migration).toMatch(/CREATE TABLE "auth_sessions"/);
+    expect(phase2Migration).toMatch(/CREATE TABLE "email_verification_tokens"/);
     expect(schema).not.toContain("model AbuseEvent");
-    expect(schema).not.toContain("model RateLimitWindow");
     expect(schema).not.toContain("model ReviewSubmissionEvent");
     expect(schema).not.toContain("model ProofAsset");
   });
