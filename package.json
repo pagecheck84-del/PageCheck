@@ -1,0 +1,44 @@
+{
+  "name": "pagecheck-next",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:validate": "tsx scripts/migration/validate-postgres.ts",
+    "migration:sqlite-export": "tsx scripts/migration/export-sqlite.ts",
+    "migration:sqlite-import": "tsx scripts/migration/import-postgres.ts",
+    "migration:apply-risk-copy": "tsx scripts/migration/apply-risk-migration-copy.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "better-sqlite3": "^11.10.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.2",
+    "pg-mem": "^3.0.14",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

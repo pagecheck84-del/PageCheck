@@ -1,0 +1,522 @@
+# PageCheck Migration Execution Plan
+
+## 0. Target and non-negotiable compatibility
+
+- Target: Next.js App Router, React, TypeScript, PostgreSQL, Prisma or Drizzle, Auth.js-compatible sessions/auth, Vercel, and Resend or an equivalent transactional email API.
+- Preserve every route, role, Persian RTL UI behavior, validation message, enum, limit, moderation state, timestamp, audit record, and user workflow identified in `PAGECHECK_REBUILD_BLUEPRINT.md`.
+- Laravel role enum names are `Buyer`, `Seller`, and `Admin`; persisted role values are lowercase `buyer`, `seller`, and `admin`.
+- The support status enum includes `open`, `answered`, and `closed`. The previous summary's open/closed-only shorthand was incomplete.
+
+## Phase 1 infrastructure replacement
+
+- Laravel `cache` and `cache_locks`: replace with stateless application caches or an optional Upstash Redis free tier. Do not import these tables.
+- Laravel `jobs`, `job_batches`, and `failed_jobs`: replace Vercel-compatible deferred work or provider webhooks. Use PostgreSQL-backed job status only where needed; do not import Laravel queue payloads.
+- Laravel `sessions`: migrate for cutover only if active sessions must survive. Otherwise invalidate existing Laravel sessions and use Next.js/Auth.js sessions.
+- Laravel `password_reset_tokens`: migrate as opaque token records only by direct transfer; do not place them in ordinary export JSON.
+- Laravel `migrations`: validation metadata only; do not import into PostgreSQL application tables.
+- SQLite is an import source only. Preserve integer IDs in the first migration.
+- Existing Laravel BCrypt password hashes must be imported unchanged and verified with the same format.
+- Use Neon/Supabase free tier or a comparable PostgreSQL free tier only; verify current limits before implementation. Use Vercel Blob or Cloudflare R2 for proof files, database-backed or Upstash Redis free-tier limits for abuse counters, and Resend free tier for transactional mail.
+- Do not implement billing, payments, OAuth, or speculative provider integrations absent from Laravel.
+- Missing report submission, CAPTCHA/bot control, disposable-email screening, report clustering, immutable submission events, and stronger proof handling are required high-priority additions, not substitutions for existing behavior.
+- Preserve user-facing restrictions: hidden/quarantined/held visibility, one review/page, one reply/review, one mutable vote/target, hidden state retention, and reason/audit trails.
+
+## Existing source baseline
+
+- Routes: `routes/web.php`, `routes/auth.php`
+- Controllers: `app/Http/Controllers/**/*.php`
+- Requests: `app/Http/Requests/**/*.php`
+- Middleware: `app/Http/Middleware/EnsureUserHasRole.php`, `EnsureUserIsNotBanned.php`
+- Models/enums: `app/Models/*.php`, `app/Enums/*.php`
+- Integrity: `app/Support/HandleNormalizer.php`, `ReviewRiskScorer.php`, `ReviewScoreHoldEvaluator.php`, `SupportRateLimiter.php`
+- Migration source: `database/migrations/*.php`
+- UI: `resources/views/**/*.blade.php`, `resources/css/app.css`, `resources/js/app.js`
+- Tests: `tests/Feature/*.php`, especially auth, profile, role, page, review, revision, risk, vote, support, and admin suites
+- Live database: `/home/mehrshad/Desktop/project/pagecheck/database/database.sqlite`
+- Live proof files: `/home/mehrshad/Desktop/project/pagecheck/storage/app/private/reviews/`
+
+## Shared implementation foundation
+
+Create and reuse these Next.js surfaces:
+
+- `src/app/**/page.tsx`, route handlers, server actions
+- `src/features/{auth,pages,reviews,ratings,revisions,moderation,support,admin}/`
+- `src/components/{auth,pages,reviews,seller,support,admin,ui}/`
+- `src/lib/{db.ts,auth.ts,authorization.ts,validation.ts,rate-limit.ts,storage.ts,mail.ts,integrity.ts}`
+- `src/lib/risk/` mirroring Laravel risk signals and hold evaluation
+- `prisma/schema.prisma` or Drizzle schema plus migration files
+- `src/test/fixtures/` with exported Laravel-compatible fixtures
+- Vitest/Playwright for unit, server-action/API, integration, and browser acceptance tests
+- PostgreSQL migration and idempotent export scripts under `scripts/migration/`
+
+## Phase 1 - Baseline, schema, and test harness
+
+**Exact features**
+
+- Recreate the enum values, tables, foreign keys, cascade/set-null rules, indexes, and unique constraints.
+- Establish environment parity, CI, lint/typecheck, test database reset, and a frozen Laravel reference snapshot.
+- Capture counts/checksums for every live table and proof file.
+- Apply or incorporate the unapplied risk migration in a throwaway copy/export, but do not alter the live SQLite database without a backup.
+
+**Laravel files/logic**
+
+- All `database/migrations/*.php`
+- `.env.example`, `config/integrity.php`
+- `tests/TestCase.php`
+
+**Expected new files/components**
+
+- ORM schema/migrations
+- `src/lib/db.ts`
+- `src/lib/config/integrity.ts`
+- `src/lib/types.ts`
+- `scripts/migration/export-sqlite.ts`
+- `scripts/migration/validate.ts`
+- Test setup and fixtures
+
+**Database changes**
+
+- Initial PostgreSQL tables for users, pages, page claims, reviews, revisions, votes, replies, reply votes, reports, support, admin actions, sessions/email tokens, and proof assets.
+- Add columns: review `risk_score`, `risk_reason_codes`, `risk_ip_hash`; review submission event hash/event data; proof asset metadata; abuse/rate-limit events; report cluster fields if used.
+- PostgreSQL constraints:
+  - users email unique
+  - `(platform, handleKey)` unique
+  - `(userId, pageId)` unique reviews
+  - `(reviewId, userId)` unique review votes
+  - `(reviewReplyId, userId)` unique reply votes
+  - one reply per review
+  - pending revision unique per review
+- Convert snapshot JSON text to JSONB.
+
+**Required tests**
+
+- Migration on empty and representative SQLite exports
+- FK/cascade/set-null behavior
+- Enum validation and unique constraint checks
+- Snapshot JSON round trips
+- Count and checksum parity after import
+
+**Completion criteria**
+
+- A fresh PostgreSQL database migrates from scratch and to the latest schema.
+- Export validation reports exact row counts and no missing source risk fields.
+- All uniqueness constraints reject duplicate pairs.
+
+## Phase 2 - Auth, authorization, profile, and ban behavior
+
+**Exact features**
+
+- Buyer/seller/buyer registration, lowercase unique email, password login, remember option, logout, password confirmation/update/reset, email verification, signed/hashed reset and verification tokens, and role dashboard redirect.
+- Profile update/delete; ban reason state; ban invalidates sessions; banned users may read support list/thread only.
+- Server-side role, ban, CSRF/origin, and ownership guards on every route.
+
+**Laravel files/logic**
+
+- `routes/auth.php`, `routes/web.php`
+- `app/Http/Controllers/Auth/*.php`
+- `app/Http/Controllers/ProfileController.php`
+- `app/Http/Middleware/*.php`
+- `app/Http/Requests/Auth/*.php`, `ProfileUpdateRequest.php`
+- `app/Models/User.php`
+
+**Expected new files/components**
+
+- `src/lib/auth.ts`, `authorization.ts`
+- Auth and profile route pages
+- Middleware/proxy guard
+- Credentials provider/custom password verification
+- Session and verification/reset token models
+- Resend email templates under `src/features/auth/mail/`
+
+**Database changes**
+
+- Secure sessions table or provider-managed sessions
+- Verification/reset token hash, expiry, purpose, consumed-at, and resend/audit fields
+- Preserve `emailVerifiedAt`, `bannedAt`, `banReason`, password hash
+
+**Required tests**
+
+- All `Auth/*Test.php`, `ProfileTest.php`, `RoleAccessTest.php`
+- Bcrypt login against an imported known hash
+- Ban session revocation and read-only support GET behavior
+- Role and mass-assignment denial
+- Email verification/resend throttling and reset token single-use consumption
+
+**Completion criteria**
+
+- Existing hashes authenticate without password changes.
+- Every mutation requires authenticated role/ban checks.
+- Registration and password-reset delivery is observable through Resend test mode and provider logs.
+
+## Phase 3 - Public discovery and page profiles
+
+**Exact features**
+
+- `/` dark RTL Persian search/discovery
+- Handle normalization for Instagram, Telegram, and Basalam, URL parsing, cross-platform search, recent 12 reviewed pages
+- `/pages/{platform}/{handle}` with public published reviews, weighted average, outcome trust bar, held indicator, newest/helpful sort, guest login links, seller reply display
+- Unknown and invalid URL/handle behavior
+
+**Laravel files/logic**
+
+- `HomeController.php`, `PageController.php`
+- `HandleNormalizer.php`
+- `app/Models/Page.php`, `Review.php`
+- `resources/views/home.blade.php`, `pages/show.blade.php`
+
+**Expected new files/components**
+
+- Public layout/navigation/theme
+- `src/features/pages/handle-normalizer.ts`
+- Home and page server components
+- Page search, review list, score and trust components
+- RTL Persian locale/error dictionaries
+
+**Database changes**
+
+- Preserved `handleKey`; recompute and verify against existing display handles
+- Indexes for platform/handle key and published review aggregates
+
+**Required tests**
+
+- `HomePageTest.php`, `PageProfileTest.php`
+- URL parsing edge cases and platform mismatch
+- Case-insensitive key lookup and display casing
+- Weighted average/trust calculations
+- Hidden/quarantined/held exclusions and sorting ties
+
+**Completion criteria**
+
+- Every existing handle and public page URL resolves identically.
+- Public data matches recalculated scores and no private review data is rendered.
+
+## Phase 4 - Buyer review creation and editing
+
+**Exact features**
+
+- Rating/outcome/body/purchase fields and proof upload
+- Lifetime duplicate prevention, 5/hour review limit, 2/day new-account limit, 0.25 new-account score weight
+- Revision proposals, not direct edits; hidden reviews remain uneditable
+- 3 edits/review/30 days and 5 edits/user/day
+- One pending revision and proof replace/remove proposal behavior
+
+**Laravel files/logic**
+
+- `ReviewController.php`
+- `StoreReviewRequest.php`, `UpdateReviewRequest.php`
+- `Review.php`, `ReviewRevision.php`
+- `resources/views/reviews/*.blade.php`
+
+**Expected new files/components**
+
+- Review form and history components
+- `src/features/reviews/create.ts`, `update-revision.ts`
+- Atomic review/revision transactions
+- Proof upload and private asset helpers
+- Configurable integrity settings
+
+**Database changes**
+
+- Add immutable `review_submission_events` before mutable review updates
+- Preserve revision before/proposed JSON snapshots
+- Proof asset relation and metadata
+- Database-backed/Redis atomic counters and event timestamps
+
+**Required tests**
+
+- Review and revision portions of `ReviewWorkflowTest.php`, `ReviewRevisionWorkflowTest.php`
+- Concurrent duplicate submissions
+- Hidden reviews still block duplicates
+- All validation boundaries and proof cleanup
+- Edit limits and pending revision conflicts
+
+**Completion criteria**
+
+- Concurrent submissions produce exactly one review/page/user pair.
+- Public review content and score never change while a revision is pending.
+- Proof and revision cleanup work on all failure paths.
+
+## Phase 5 - Anti-fraud, ratings, votes, and report queue
+
+**Exact features**
+
+- Preserve all existing risk signals, weights, thresholds, Persian labels, retroactive burst reevaluation, held/quarantine states, proof verification release, suspicious-vote flags, and audit actions.
+- Preserve vote/reaction eligibility: 24-hour account age, buyer-only, no own review, no owner of claimed page, and hidden review/reply denial.
+- One mutable like/dislike per user/target, 30 mutations/hour, suspicious 10-dislikes/hour and >50% new-account vote share flags.
+- Add buyer-facing report submission, report reason validation, duplicate/cluster limits, admin clustering view, and immutable report audit.
+- Add Turnstile on registration and repeated review/report/vote abuse-sensitive paths; fail closed only for token or provider-required actions, never silently waive server risk rules.
+- Add optional HMAC IP/device clusters, short retention, and disposable-email checks that are advisory, not sole ban triggers.
+
+**Laravel files/logic**
+
+- `ReviewRiskScorer.php`, `ReviewScoreHoldEvaluator.php`
+- `ReviewVoteController.php`, `ReviewReplyReactionController.php`
+- `ReviewVoteRequest.php`, `ToggleReviewReplyReactionRequest.php`
+- `Review.php`, `ReviewVote.php`, `ReviewReplyVote.php`, `AdminAction.php`
+- `config/integrity.php`
+- `ReviewRiskWorkflowTest.php`, `ReviewVoteWorkflowTest.php`, `ReviewReplyReactionTest.php`
+- Report model/actions and the missing buyer-facing route identified in the blueprint
+
+**Expected new files/components**
+
+- `src/lib/risk/signals.ts`, `evaluate.ts`
+- `src/features/ratings/vote.ts`
+- `src/features/moderation/report.ts`
+- `src/features/moderation/cluster.ts`
+- Abuse event/risk snapshot components
+- Turnstile widget/server verifier
+- Admin risk/flagged-report views
+
+**Database changes**
+
+- Preserve source risk fields and JSON reason codes
+- `review_submission_events`, `abuse_events`, `rate_limit_windows`, `proof_assets`
+- Optional `ipHash`, `deviceHash`, and event retention timestamps
+- Report unique/cluster indexes and report status constraints
+- Suspicious vote timestamp and audit action
+
+**Required tests**
+
+- Every existing risk signal and threshold
+- Similar text normalization, links/contact, insults, burst and rapid patterns
+- Quarantine/held/published visibility and proof release
+- Existing vote/reaction suites plus report creation/limits/IDOR
+- Bot challenge integration with provider mock
+- Cluster and disposable-email tests use fixtures; no sole auto-ban
+
+**Completion criteria**
+
+- Existing Laravel fixture reviews produce matching state/risk codes/weights.
+- Coordinated reactions are flagged but never hide or delete content automatically.
+- IDs cannot expose private review/proof/voter data.
+- Report queue and clustering are usable in the admin UI.
+
+## Phase 6 - Seller claims, replies, and support
+
+**Exact features**
+
+- Seller registration/pending claim conflict rules
+- Claim approval/rejection/revoke and owned-page replies once per published review
+- Buyer/seller support tickets and threads, categories/context links, 5 tickets/hour and 20 messages/hour
+- Read timestamps, unread counts, closed-ticket reopen on user reply, admin close/reopen, owner-only access
+- Banned read-only support behavior
+
+**Laravel files/logic**
+
+- `SellerDashboardController.php`
+- `SupportController.php`, `AdminSupportController.php`
+- `SupportRateLimiter.php`
+- `SupportTicketPolicy.php`
+- `StoreSupportTicketRequest.php`, `StoreSupportMessageRequest.php`
+- `PageClaim.php`, `SupportTicket.php`, `SupportMessage.php`, `ReviewReply.php`
+- `SupportWorkflowTest.php`, seller sections in `RoleAccessTest.php`
+
+**Expected new files/components**
+
+- Seller dashboard and claim status components
+- Support list/create/thread and admin inbox components
+- Atomic reply/claim/support transactions
+- Owner and admin support authorization helpers
+
+**Database changes**
+
+- Preserve all support context set-null FKs
+- One reply/review unique constraint
+- Support indexes and rate-limit event table/counters
+
+**Required tests**
+
+- Claim normalization/conflict/approval/revoke
+- Seller ownership, published-only reply, and duplicate reply denial
+- Ticket owner isolation and context ownership
+- Rate limits, read markers, close/reopen behavior
+- Banned support read-only behavior
+
+**Completion criteria**
+
+- Seller cannot act outside a current approved claim.
+- Support and seller mutations are atomic and IDOR-safe.
+- Existing support/read-state and ticket records import correctly.
+
+## Phase 7 - Admin tools, proof storage, audit, and email
+
+**Exact features**
+
+- Admin dashboard counters/recent records
+- User search/detail, ban/unban with required reasons
+- Page/claim management and display-handle edits
+- Review/revision/report/support/log moderation
+- Hide/restore reviews/replies, proof verify/release score, private proof delivery
+- Complete audit action and no automatic deletion
+- Transactional verification/reset mail, send throttles, delivery/bounce handling
+
+**Laravel files/logic**
+
+- `AdminController.php`, `AdminReviewRevisionController.php`, `AdminSupportController.php`
+- `AdminToolsTest.php`, `ReviewRevisionWorkflowTest.php`
+- `resources/views/admin/**`
+
+**Expected new files/components**
+
+- `src/features/admin/**`
+- `src/lib/storage.ts`, private object signed URL route
+- `src/lib/mail.ts` and React Email templates
+- `src/lib/audit.ts`
+- Admin table/filter/pagination components
+
+**Database changes**
+
+- `proof_assets` with key, MIME, byte size, SHA-256, dimensions, uploader, verification/scan state
+- Email delivery/event logs
+- Preserve and expand `admin_actions`
+
+**Required tests**
+
+- All AdminTools tests
+- Proof MIME/size/checksum/authorization and signed URL expiry
+- Hide/restore/revision/claim/report/support audit consistency
+- Email template/delivery mock and resend/reset throttle
+
+**Completion criteria**
+
+- Private proof cannot be accessed by guest, buyer, seller, or wrong admin route.
+- Every moderation mutation writes an exact audit/action record.
+- Resend or selected API sends real domain-verified verification/reset mail in preview.
+
+## Phase 8 - Data migration and cutover rehearsal
+
+**Exact features**
+
+- Freeze writes and export SQLite after applying the pending risk migration to a copy.
+- Migrate all user/password/page/claim/review/revision/vote/reply/report/support/audit/session records and proof files.
+- Preserve timestamps and integer IDs.
+- Upload proof files to object storage with checksum verification.
+- Dry-run, diff, rollback, and final cutover scripts.
+
+**Laravel files/logic**
+
+- Live SQLite and `/storage/app`
+- Every migration and model relation
+- `2026_12_16_124145_add_review_risk_scoring_fields_to_reviews_table.php`
+- `config/integrity.php`
+
+**Expected new files/components**
+
+- `scripts/migration/export-sqlite.ts`
+- `scripts/migration/import-postgres.ts`
+- `scripts/migration/migrate-proofs.ts`
+- `scripts/migration/validate.ts`
+- `scripts/migration/rollback.ts`
+- Cutover runbook
+
+**Database changes**
+
+- Seed migrated IDs and preserve existing sequences above imported max IDs
+- Create review submission events from current review created timestamps when source data lacks an immutable event
+- Backfill IP hash as null; never invent IP history
+- Backfill verification for risk fields on existing rows: 0 score, empty reason codes, no new state change unless source state already matches
+
+**Required tests**
+
+- Full fixture dry run and three rehearsals
+- Table counts, FK orphan scan, duplicate scan, checksum scan
+- Password-login smoke test for multiple accounts
+- Weighted score trust recalculation
+- Proof object count/checksum/dimension/MIME scan
+- Session and reset-token migration policy test
+- Rollback restores PostgreSQL snapshot and DNS/object read state
+
+**Completion criteria**
+
+- Zero unexplained row/object loss or ID/FK mismatch.
+- Existing admin/buyer/seller workflows pass against imported production-like data.
+- A second rehearsal has no manual repair after validation passes.
+
+## Phase 9 - Deployment hardening and acceptance
+
+**Exact features**
+
+- Vercel Preview/Production deployment, connection pooling, region alignment, environment secret inventory, CSP/security headers, secure cookies, origin checks, rate limiting, observability, error monitoring, and backup policy.
+- Dual-read-only verification of Laravel and Next.js on identical data.
+- Cutover, monitoring, rollback window, and post-cutover smoke tests.
+
+**Laravel files/logic**
+
+- Full route inventory and PHPUnit suite
+- Existing Blade UI as visual/reference baseline
+- Laravel logs/config for known rate limits and email settings
+
+**Expected new files/components**
+
+- `vercel.json`, Next config/security headers
+- Sentry-compatible error integration
+- Health/readiness and migration-status routes
+- Playwright acceptance suite
+- Runbook and environment inventory
+
+**Database changes**
+
+- Production backup schedule
+- Constraint validation and `ANALYZE`
+- Retention policy for abuse/IP/device events and email logs
+
+**Required tests**
+
+- Full unit/server/browser suites
+- Route and API parity matrix
+- CSRF/IDOR/rate-limit/security header tests
+- Mobile/desktop and RTL visual snapshots
+- Performance smoke tests for home/page/admin/support
+- Production secret and sender verification
+
+**Completion criteria**
+
+- Laravel and Next.js acceptance fixture results match.
+- No unhandled server action/API route bypasses authorization or limits.
+- Cutover rollback can complete within the documented window.
+
+## Global acceptance test matrix
+
+1. **Auth**
+   - Buyer/seller/admin registration and login/logout.
+   - Password reset and verification delivery, expiry, throttle, single use.
+   - Existing BCrypt password and role data remain valid.
+   - Ban blocks mutations and preserves support read-only access.
+
+2. **Pages and reviews**
+   - Search and route normalization across all platforms and URL forms.
+   - Published average, trust bar, held indicator, newest/helpful sorting.
+   - Duplicate lifetime review, hidden review retention, 5/hour, and new-account 2/day.
+   - Rating/outcome/body/amount/purchase/proof validation.
+
+3. **Revision and seller**
+   - Public snapshot unchanged during pending edit.
+   - Approval/rejection/limits/proof reset/risk reevaluation.
+   - Seller claim and once-per-review reply ownership rules.
+
+4. **Anti-fraud**
+   - Every risk signal and Laravel threshold.
+   - Held/quarantined/hidden visibility.
+   - Verified proof and approved edits recalculate state.
+   - Votes/reactions mutable, unique, private, limited, and suspicious patterns flagged.
+   - Report submission is available and clusterable.
+
+5. **Admin**
+   - All admin lists/filter/pagination and action reasons.
+   - Ban, claim, hide/restore, proof verification, revision, report, support, and log workflows.
+   - Every audited mutation and self/role denial.
+
+6. **Support**
+   - Owner-only create/view/reply and context IDOR.
+   - Ticket/message limits, read markers, close/reopen.
+
+7. **Data**
+   - 100% accepted row counts, no FK orphans, no constraint violations.
+   - Password, timestamps, snapshots, proof checksums and private access.
+   - Existing live count baseline: 17 users, 5 pages, 1 pending claim, 13 reviews, 1 revision, 3 review votes, 1 seller reply, 1 reply reaction, 1 report, 1 support ticket, 3 support messages, 1 audit action.
+
+8. **Operations**
+   - Preview and production secret separation.
+   - Proof and mail delivery in preview.
+   - Atomic deploy, health check, rollback, and backup restore.
+

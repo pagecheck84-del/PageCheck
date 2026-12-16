@@ -1,0 +1,339 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum UserRole {
+  buyer
+  seller
+  admin
+}
+
+enum Platform {
+  instagram
+  telegram
+  basalam
+}
+
+enum ReviewOutcome {
+  as_expected
+  different_from_photos
+  late
+  not_delivered
+  scam
+}
+
+enum ReviewStatus {
+  pending
+  published
+  hidden
+}
+
+enum ReviewRevisionStatus {
+  pending
+  approved
+  rejected
+}
+
+enum ReportStatus {
+  open
+  resolved
+  dismissed
+}
+
+enum SupportTicketStatus {
+  open
+  answered
+  closed
+}
+
+enum SupportTicketCategory {
+  general
+  report_problem
+  claim_help
+  account
+  other
+}
+
+model User {
+  id              Int       @id @default(autoincrement())
+  name            String    @db.VarChar(255)
+  email           String    @unique @db.VarChar(255)
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  password        String    @db.VarChar(255)
+  rememberToken   String?   @map("remember_token") @db.VarChar(100)
+  role            UserRole  @default(buyer)
+  bannedAt        DateTime? @map("banned_at")
+  banReason       String?   @map("ban_reason")
+  createdAt       DateTime? @map("created_at")
+  updatedAt       DateTime? @map("updated_at")
+
+  claims              PageClaim[]
+  claimedPages        Page[]            @relation("ClaimedPage")
+  reviews             Review[]
+  revisions           ReviewRevision[]  @relation("RevisionAuthor")
+  decidedRevisions    ReviewRevision[]  @relation("RevisionAdmin")
+  reviewVotes         ReviewVote[]
+  replies             ReviewReply[]
+  replyVotes          ReviewReplyVote[]
+  reports             Report[]
+  supportTickets      SupportTicket[]
+  sentSupportMessages SupportMessage[]
+  adminActions        AdminAction[]
+
+  @@map("users")
+}
+
+model Page {
+  id        Int       @id @default(autoincrement())
+  platform  Platform
+  handle    String    @db.VarChar(255)
+  handleKey String    @map("handle_key") @db.VarChar(255)
+  category  String?   @db.VarChar(255)
+  claimedBy Int?      @map("claimed_by")
+  createdAt DateTime? @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  claimedByUser  User?           @relation("ClaimedPage", fields: [claimedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviews        Review[]
+  supportTickets SupportTicket[]
+
+  @@unique([platform, handleKey], name: "pages_platform_handle_key_unique")
+  @@index([handleKey])
+  @@map("pages")
+}
+
+model PageClaim {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  platform  Platform
+  handle    String    @db.VarChar(255)
+  handleKey String    @map("handle_key") @db.VarChar(255)
+  status    String    @default("pending") @db.VarChar(255)
+  createdAt DateTime? @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  supportTickets SupportTicket[]
+
+  @@index([platform, handleKey, status], name: "page_claims_platform_handle_key_status_index")
+  @@map("page_claims")
+}
+
+model Review {
+  id                       Int           @id @default(autoincrement())
+  userId                   Int           @map("user_id")
+  pageId                   Int           @map("page_id")
+  rating                   Int           @db.SmallInt
+  outcome                  ReviewOutcome
+  body                     String
+  amount                   BigInt?
+  purchasedAt              DateTime?     @map("purchased_at") @db.Date
+  proofPath                String?       @map("proof_path") @db.VarChar(255)
+  status                   ReviewStatus  @default(published)
+  hiddenReason             String?       @map("hidden_reason") @db.VarChar(255)
+  scoreWeight              Decimal       @default(1) @map("score_weight") @db.Decimal(5, 2)
+  reviewerIsNewAccount     Boolean       @default(false) @map("reviewer_is_new_account")
+  heldFromScore            Boolean       @default(false) @map("held_from_score")
+  scoreHoldReasons         Json?         @map("score_hold_reasons")
+  proofVerifiedAt          DateTime?     @map("proof_verified_at")
+  scoreApprovedAt          DateTime?     @map("score_approved_at")
+  editedAt                 DateTime?     @map("edited_at")
+  suspiciousVotesFlaggedAt DateTime?     @map("suspicious_votes_flagged_at")
+  riskScore                Int           @default(0) @map("risk_score") @db.SmallInt
+  riskReasonCodes          Json?         @map("risk_reason_codes")
+  riskIpHash               String?       @map("risk_ip_hash") @db.VarChar(64)
+  createdAt                DateTime?     @map("created_at")
+  updatedAt                DateTime?     @map("updated_at")
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  page           Page             @relation(fields: [pageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  revisions      ReviewRevision[]
+  votes          ReviewVote[]
+  reply          ReviewReply?
+  reports        Report[]
+  supportTickets SupportTicket[]
+
+  @@unique([userId, pageId], name: "reviews_user_id_page_id_unique")
+  @@index([pageId, status], name: "reviews_page_id_status_index")
+  @@index([pageId, createdAt], name: "reviews_page_id_created_at_index")
+  @@index([userId, createdAt], name: "reviews_user_id_created_at_index")
+  @@index([riskIpHash], name: "reviews_risk_ip_hash_index")
+  @@map("reviews")
+}
+
+model ReviewRevision {
+  id               Int                  @id @default(autoincrement())
+  reviewId         Int                  @map("review_id")
+  userId           Int                  @map("user_id")
+  pendingReviewId  Int?                 @unique @map("pending_review_id")
+  beforeSnapshot   Json                 @map("before_snapshot")
+  proposedSnapshot Json                 @map("proposed_snapshot")
+  status           ReviewRevisionStatus @default(pending)
+  adminId          Int?                 @map("admin_id")
+  adminNote        String?              @map("admin_note")
+  decidedAt        DateTime?            @map("decided_at")
+  createdAt        DateTime?            @map("created_at")
+  updatedAt        DateTime?            @map("updated_at")
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User   @relation("RevisionAuthor", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  admin  User?  @relation("RevisionAdmin", fields: [adminId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([reviewId, status, createdAt], name: "review_revisions_review_id_status_created_at_index")
+  @@index([reviewId, userId, createdAt], name: "review_revisions_review_id_user_id_created_at_index")
+  @@index([userId, createdAt], name: "review_revisions_user_id_created_at_index")
+  @@index([status, createdAt], name: "review_revisions_status_created_at_index")
+  @@map("review_revisions")
+}
+
+model ReviewVote {
+  id                Int       @id @default(autoincrement())
+  reviewId          Int       @map("review_id")
+  userId            Int       @map("user_id")
+  value             Int       @db.SmallInt
+  voterIsNewAccount Boolean   @default(false) @map("voter_is_new_account")
+  createdAt         DateTime? @map("created_at")
+  updatedAt         DateTime? @map("updated_at")
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([reviewId, userId], name: "review_votes_review_id_user_id_unique")
+  @@index([reviewId, value, updatedAt], name: "review_votes_review_id_value_updated_at_index")
+  @@index([reviewId, voterIsNewAccount], name: "review_votes_review_id_voter_is_new_account_index")
+  @@map("review_votes")
+}
+
+model ReviewReply {
+  id           Int       @id @default(autoincrement())
+  reviewId     Int       @unique @map("review_id")
+  userId       Int       @map("user_id")
+  body         String
+  status       String    @default("published") @db.VarChar(255)
+  hiddenReason String?   @map("hidden_reason")
+  createdAt    DateTime? @map("created_at")
+  updatedAt    DateTime? @map("updated_at")
+
+  review Review            @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  votes  ReviewReplyVote[]
+
+  @@map("review_replies")
+}
+
+model ReviewReplyVote {
+  id            Int       @id @default(autoincrement())
+  reviewReplyId Int       @map("review_reply_id")
+  userId        Int       @map("user_id")
+  value         Int       @db.SmallInt
+  createdAt     DateTime? @map("created_at")
+  updatedAt     DateTime? @map("updated_at")
+
+  reply ReviewReply @relation(fields: [reviewReplyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([reviewReplyId, userId], name: "review_reply_votes_reply_id_user_id_unique")
+  @@index([reviewReplyId, value], name: "review_reply_votes_reply_id_value_index")
+  @@map("review_reply_votes")
+}
+
+model Report {
+  id        Int          @id @default(autoincrement())
+  reviewId  Int          @map("review_id")
+  userId    Int          @map("user_id")
+  reason    String       @db.VarChar(255)
+  status    ReportStatus @default(open)
+  adminNote String?      @map("admin_note")
+  createdAt DateTime?    @map("created_at")
+  updatedAt DateTime?    @map("updated_at")
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("reports")
+}
+
+model SupportTicket {
+  id            Int                   @id @default(autoincrement())
+  userId        Int                   @map("user_id")
+  subject       String                @db.VarChar(120)
+  category      SupportTicketCategory
+  status        SupportTicketStatus   @default(open)
+  reviewId      Int?                  @map("review_id")
+  pageId        Int?                  @map("page_id")
+  claimId       Int?                  @map("claim_id")
+  lastMessageAt DateTime              @map("last_message_at")
+  createdAt     DateTime?             @map("created_at")
+  updatedAt     DateTime?             @map("updated_at")
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  review   Review?          @relation(fields: [reviewId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  page     Page?            @relation(fields: [pageId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  claim    PageClaim?       @relation(fields: [claimId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  messages SupportMessage[]
+
+  @@index([status, lastMessageAt], name: "support_tickets_status_last_message_at_index")
+  @@index([userId, lastMessageAt], name: "support_tickets_user_id_last_message_at_index")
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id        Int       @id @default(autoincrement())
+  ticketId  Int       @map("ticket_id")
+  senderId  Int       @map("sender_id")
+  body      String
+  isAdmin   Boolean   @default(false) @map("is_admin")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime? @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender User          @relation(fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ticketId, createdAt], name: "support_messages_ticket_id_created_at_index")
+  @@index([ticketId, isAdmin, readAt], name: "support_messages_ticket_id_is_admin_read_at_index")
+  @@map("support_messages")
+}
+
+model AdminAction {
+  id         Int      @id @default(autoincrement())
+  adminId    Int?     @map("admin_id")
+  action     String   @db.VarChar(255)
+  targetType String   @map("target_type") @db.VarChar(255)
+  targetId   Int      @map("target_id")
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  admin User? @relation(fields: [adminId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([targetType, targetId, createdAt], name: "admin_actions_target_type_target_id_created_at_index")
+  @@index([action, createdAt], name: "admin_actions_action_created_at_index")
+  @@map("admin_actions")
+}
+
+model PasswordResetToken {
+  email     String    @id @db.VarChar(255)
+  token     String    @db.VarChar(255)
+  createdAt DateTime? @map("created_at")
+
+  @@map("password_reset_tokens")
+}
+
+model Session {
+  id           String  @id @db.VarChar(255)
+  userId       Int?    @map("user_id")
+  ipAddress    String? @map("ip_address") @db.VarChar(45)
+  userAgent    String? @map("user_agent")
+  payload      String
+  lastActivity Int     @map("last_activity")
+
+  @@index([userId], name: "sessions_user_id_index")
+  @@index([lastActivity], name: "sessions_last_activity_index")
+  @@map("sessions")
+}
