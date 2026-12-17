@@ -150,45 +150,67 @@ Create and reuse these Next.js surfaces:
 
 ## Phase 3 - Public discovery and page profiles
 
+**Scope and access**
+
+- Build only public home discovery and public page-profile read routes in this phase. Reuse the approved light Persian RTL design system and shared header/components from the Home/Login first version.
+- Guests and ordinary authenticated users can view `/` and supported page profiles. Preserve the global restricted-session boundary: a banned user's session can only read `/support` and an owned support ticket, or POST logout. It must not access `/`, any page profile, APIs, forms, or vote/reaction actions.
+- Do not add a page-view side effect that changes account, review, vote, or support state.
+
 **Exact features**
 
-- `/` dark RTL Persian search/discovery
-- Handle normalization for Instagram, Telegram, and Basalam, URL parsing, cross-platform search, recent 12 reviewed pages
-- `/pages/{platform}/{handle}` with public published reviews, weighted average, outcome trust bar, held indicator, newest/helpful sort, guest login links, seller reply display
-- Unknown and invalid URL/handle behavior
+1. `GET /`
+   - Search by plain handle, `@handle`, or supported Instagram/Telegram profile URL.
+   - Normalize case for lookup while retaining stored casing for display. A recognized platform URL restricts results to that platform; a plain handle searches both supported platforms.
+   - Redirect to the profile when exactly one matching page exists; render matching cards when multiple pages share the handle; render a clear empty state for no matches and a Persian error for malformed/unsupported URLs.
+   - List at most 12 pages with published reviews, ordered by latest published review time descending, then page ID descending. Show platform, handle, published review count, and weighted average.
+   - Never include Basalam in visible platform choices, text, filters, normalized input, or query results. Preserve the existing Basalam page and claims in storage; do not delete, update, migrate, or expose them.
+   - Preserve the home support/contact entry point and keep it routed to the available support workflow; admin-specific inbox routing remains role-checked server-side when that route is migrated.
+2. `GET /pages/{platform}/{handle}`
+   - Accept only `instagram` and `telegram`; reject all other platform slugs with 404. Match the lowercased handle key but display the database's original handle casing.
+   - Show only published reviews. Include reviewer display name, rating, outcome, body, edited date when present, published seller reply, and like/dislike counts. Show a proof badge only when proof is verified; never render proof paths or private review fields.
+   - Show the published review count, a one-decimal score average, the trust bar, and a held-review notice when applicable. Compute averages and trust weights using only published, non-held reviews. If there is no eligible score weight, show the existing no-rating state and zero trust percentages.
+   - Support `sort=newest` and `sort=helpful`; newest ties use created time then ID descending. Helpful ordering uses the sum of vote values descending, then created time and ID descending.
+   - Preserve guest login links for vote/reaction prompts and show logged-in viewers' existing vote state. Render the existing buyer-only review CTA with the Phase 4 destination, without implementing review creation or vote/reaction mutations in this phase.
+   - Include responsive loading, empty, not-found, success/flash, and error states using the shared components.
 
-**Laravel files/logic**
+**Laravel behavior/files to reference**
 
-- `HomeController.php`, `PageController.php`
-- `HandleNormalizer.php`
-- `app/Models/Page.php`, `Review.php`
-- `resources/views/home.blade.php`, `pages/show.blade.php`
+- `app/Http/Controllers/HomeController.php`: query normalization, one-result redirect, multi-result list, and recent 12 ordering.
+- `app/Http/Controllers/PageController.php`: platform/handle lookup, review sort, viewer-vote state, eligibility flags, and weighted score/trust values.
+- `app/Support/HandleNormalizer.php`: accepted URLs/hosts, schemes, profile-path rules, platform mismatch, and platform-specific handle grammar. Port only Instagram and Telegram rules.
+- `app/Models/Page.php` (`publishedReviewStats`, `hasPublishedReviews`) and `app/Models/Review.php` (`published` scope and held-score behavior).
+- `resources/views/home.blade.php`, `resources/views/components/page-card.blade.php`, `resources/views/pages/show.blade.php`.
+- Regression references: `tests/Feature/HomePageTest.php`, `tests/Feature/PageProfileTest.php`, and the Laravel feature tests for handle normalization.
+- `app/Http/Middleware/EnsureUserIsNotBanned.php` and the existing Next `src/proxy.ts` restricted-session policy. Do not weaken the existing server-side deny-by-default rule.
 
-**Expected new files/components**
+**Expected Next.js files/components**
 
-- Public layout/navigation/theme
-- `src/features/pages/handle-normalizer.ts`
-- Home and page server components
-- Page search, review list, score and trust components
-- RTL Persian locale/error dictionaries
+- Reuse `src/app/globals.css`, `src/app/_components/SiteHeader.tsx`, `src/app/_components/HomeSearch.tsx`, and the existing color/type/button/card patterns.
+- Add `src/app/pages/[platform]/[handle]/page.tsx` and `src/lib/pages/queries.ts` for public reads.
+- Add `src/lib/pages/handle-normalizer.ts` for Instagram/Telegram parsing and validation, with explicit supported-platform guards.
+- Add focused components such as `PageCard`, `ReviewCard`, `TrustMeter`, `ReviewSort`, `EmptyState`, and `PageProfileSkeleton` under `src/app/_components/pages/`. Extract existing UI primitives only where reused; avoid a general component framework.
+- Add page/profile and normalization tests under `tests/pages/`; extend proxy tests to lock the banned-user boundary.
 
 **Database changes**
 
-- Preserved `handleKey`; recompute and verify against existing display handles
-- Indexes for platform/handle key and published review aggregates
+- No schema or data migrations are planned. Use existing Prisma models, `handleKey`, review fields, reply/vote relations, and existing indexes.
+- All query operations are read-only. Add or adjust indexes only if measured query behavior demonstrates a missing index and the change is separately reviewed.
+- Preserve the counted legacy Basalam page (`1`) and claims (`0`) on both original SQLite and `migration-test`; use an explicit Instagram/Telegram allowlist in every public query.
 
 **Required tests**
 
-- `HomePageTest.php`, `PageProfileTest.php`
-- URL parsing edge cases and platform mismatch
-- Case-insensitive key lookup and display casing
-- Weighted average/trust calculations
-- Hidden/quarantined/held exclusions and sorting ties
+- Normalizer: blank input, `@` and case handling, Instagram and Telegram profile URLs/aliases, allowed HTTP(S) schemes, malformed/external URLs, embedded credentials, Instagram content URLs, Telegram invite URLs, short-link paths, invalid handles, unsupported Basalam host/platform, and URL/platform mismatch.
+- Home: exact one-result redirect; multiple cross-platform matches; case-insensitive lookup with original display casing; recent 12 limit and deterministic ordering; no-review pages excluded; empty search, no-results state, and invalid-URL Persian message.
+- Profile: Instagram and Telegram resolve; unsupported/Basalam and unknown profiles return 404; hidden reviews and unpublished replies are excluded; published held reviews appear but do not influence average/trust; weighted average and outcome percentages including zero-weight edge case; proof badge only for verified proof and no proof path leakage; newest/helpful tie-breaking; reviewer/reply content and counts; guest and buyer-specific controls.
+- Access: ordinary sessions can read supported public pages; restricted/banned sessions are denied home, page profiles, search, and every mutation/API by default while retaining only read-only support GETs and logout. Assert support-page reads do not mark messages read and restricted session resolution does not update session activity.
+- Acceptance tests must confirm the original SQLite counts and `migration-test` counts remain unchanged; never perform test writes on `migration-test`.
 
 **Completion criteria**
 
-- Every existing handle and public page URL resolves identically.
-- Public data matches recalculated scores and no private review data is rendered.
+- Existing Instagram and Telegram handles and profile URLs resolve with the same search/redirect semantics; unsupported platforms do not appear in UI or public query results.
+- Recent-page ordering, review counts, score average, trust percentages, hold notices, and helpful/newest ordering match Laravel calculations.
+- No hidden/unpublished review content, unverified proof metadata, proof paths, or other private fields leak into rendered output.
+- Automated checks pass, and the banned-session boundary remains deny-by-default with no support read-marker or session-activity writes.
 
 ## Phase 4 - Buyer review creation and editing
 

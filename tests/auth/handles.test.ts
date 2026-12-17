@@ -1,6 +1,7 @@
 import { Platform } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 import { normalizeSellerHandle } from "../../src/lib/auth/handles";
+import { isSupportedPlatform } from "../../src/lib/platforms";
 
 describe("seller handle normalization", () => {
   it("normalizes a profile URL and lowercases its lookup key", () => {
@@ -48,5 +49,17 @@ describe("seller handle normalization", () => {
       ok: true,
       handle: "shop",
     });
+  });
+
+  it("rejects unsupported platforms without changing the legacy enum", () => {
+    expect(isSupportedPlatform(Platform.instagram)).toBe(true);
+    expect(isSupportedPlatform(Platform.telegram)).toBe(true);
+    expect(isSupportedPlatform(Platform.basalam)).toBe(false);
+    expect(
+      normalizeSellerHandle(
+        "https://basalam.com/shop",
+        Platform.instagram,
+      ),
+    ).toMatchObject({ ok: false, error: "handle_invalid_url" });
   });
 });

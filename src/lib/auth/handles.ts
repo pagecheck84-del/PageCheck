@@ -1,38 +1,36 @@
 import { Platform } from "@prisma/client";
+import type { SupportedPlatform } from "@/lib/platforms";
 
 type HandleNormalization =
-  | { ok: true; platform: Platform; handle: string; handleKey: string }
+  | { ok: true; platform: SupportedPlatform; handle: string; handleKey: string }
   | { ok: false; error: string };
 
-const platformHosts: Record<string, Platform> = {
+const platformHosts: Record<string, SupportedPlatform> = {
   "instagram.com": Platform.instagram,
   "m.instagram.com": Platform.instagram,
   "instagr.am": Platform.instagram,
   "t.me": Platform.telegram,
   "telegram.me": Platform.telegram,
   "telegram.dog": Platform.telegram,
-  "basalam.com": Platform.basalam,
 };
 
-function platformFromHost(hostname: string): Platform | null {
+function platformFromHost(hostname: string): SupportedPlatform | null {
   const host = hostname.toLowerCase().replace(/^www\./, "");
   return platformHosts[host] ?? null;
 }
 
-function isValidHandle(handle: string, platform: Platform): boolean {
+function isValidHandle(handle: string, platform: SupportedPlatform): boolean {
   switch (platform) {
     case Platform.instagram:
       return /^[A-Za-z0-9._]{1,30}$/.test(handle);
     case Platform.telegram:
       return /^[A-Za-z0-9_]{5,32}$/.test(handle);
-    case Platform.basalam:
-      return /^[A-Za-z0-9._]{1,255}$/.test(handle);
   }
 }
 
 export function normalizeSellerHandle(
   input: string,
-  selectedPlatform: Platform,
+  selectedPlatform: SupportedPlatform,
 ): HandleNormalization {
   const value = input.trim();
   if (!value) {
@@ -97,10 +95,6 @@ export function normalizeSellerHandle(
       } else if (segments.length !== 1) {
         return { ok: false, error: "handle_profile_link_only" };
       }
-    }
-
-    if (parsedPlatform === Platform.basalam && segments.length !== 1) {
-      return { ok: false, error: "handle_profile_link_only" };
     }
 
     const handle = segments[0].replace(/^@/, "");

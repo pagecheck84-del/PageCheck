@@ -26,7 +26,6 @@ export default async function SellerRegisterPage({ searchParams }: Props) {
             <option value="" disabled>Select a platform</option>
             <option value="instagram">Instagram</option>
             <option value="telegram">Telegram</option>
-            <option value="basalam">Basalam</option>
           </select>
         </label>
         <label>

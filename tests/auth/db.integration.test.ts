@@ -7,7 +7,7 @@ import {
   UserRole,
 } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { verifyPassword } from "@/lib/auth/crypto";
+import { hashOpaqueToken, verifyPassword } from "@/lib/auth/crypto";
 import { consumeRateLimit, clearRateLimit } from "@/lib/auth/rate-limit";
 import {
   createSession,
@@ -326,6 +326,19 @@ describe.skipIf(!enabled)("authentication database integration", () => {
       .get("set-cookie")
       ?.match(/pagecheck_session=([^;]+)/)?.[1];
     expect(restrictedToken).toBeTruthy();
+    const restrictedSessionBefore = await prisma.authSession.findUniqueOrThrow({
+      where: { tokenHash: hashOpaqueToken(restrictedToken ?? "") },
+      select: { lastActivityAt: true },
+    });
+    const restrictedContext = await resolveSession(restrictedToken ?? null);
+    const restrictedSessionAfter = await prisma.authSession.findUniqueOrThrow({
+      where: { tokenHash: hashOpaqueToken(restrictedToken ?? "") },
+      select: { lastActivityAt: true },
+    });
+    expect(restrictedContext?.isRestricted).toBe(true);
+    expect(restrictedSessionAfter.lastActivityAt).toEqual(
+      restrictedSessionBefore.lastActivityAt,
+    );
     const deniedProfile = await updateProfile(
       createRequest("/api/auth/profile", restrictedToken, {
         name: "Blocked",

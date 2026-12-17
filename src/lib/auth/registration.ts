@@ -1,7 +1,8 @@
-import { Platform, Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { hashPassword, createOpaqueToken, hashOpaqueToken } from "@/lib/auth/crypto";
 import { prisma } from "@/lib/db";
 import { normalizeSellerHandle } from "@/lib/auth/handles";
+import type { SupportedPlatform } from "@/lib/platforms";
 
 export const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
 
@@ -10,7 +11,7 @@ export type RegistrationInput = {
   email: string;
   password: string;
   role: "buyer" | "seller";
-  platform?: Platform;
+  platform?: SupportedPlatform;
   handle?: string;
 };
 

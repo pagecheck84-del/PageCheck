@@ -68,6 +68,8 @@ describe("server-wide restricted-session enforcement", () => {
       "/profile",
       "/admin/users",
       "/my-reviews",
+      "/pages/instagram/example",
+      "/",
       "/unknown-action",
     ]) {
       const response = await proxy(

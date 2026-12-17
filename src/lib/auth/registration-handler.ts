@@ -1,4 +1,3 @@
-import { Platform } from "@prisma/client";
 import {
   addSessionCookie,
   formError,
@@ -22,6 +21,7 @@ import {
 } from "@/lib/mail/transport";
 import { createSession } from "@/lib/auth/session";
 import { requestBaseUrl } from "@/lib/auth/http";
+import { isSupportedPlatform } from "@/lib/platforms";
 
 const REGISTRATION_LIMIT = 5;
 const REGISTRATION_WINDOW_MS = 15 * 60 * 1000;
@@ -85,11 +85,9 @@ export async function handleRegistration(
     );
   }
 
-  let platform: Platform | undefined;
+  let platform: "instagram" | "telegram" | undefined;
   if (role === "seller") {
-    platform = Object.values(Platform).find(
-      (candidate) => candidate === fields.platform,
-    );
+    platform = isSupportedPlatform(fields.platform) ? fields.platform : undefined;
     if (!platform || !fields.handle) {
       return formError(request, 400, "invalid_seller_details", "/register/seller");
     }

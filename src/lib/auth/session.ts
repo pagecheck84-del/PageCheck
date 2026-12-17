@@ -89,18 +89,23 @@ export async function resolveSession(
     return null;
   }
 
-  const touched = await client.authSession.updateMany({
-    where: {
-      id: session.id,
-      tokenHash,
-      expiresAt: { gt: now },
-      lastActivityAt: { gt: idleCutoff },
-    },
-    data: { lastActivityAt: now },
-  });
+  let lastActivityAt = session.lastActivityAt;
+  if (!session.isRestricted) {
+    const touched = await client.authSession.updateMany({
+      where: {
+        id: session.id,
+        tokenHash,
+        expiresAt: { gt: now },
+        lastActivityAt: { gt: idleCutoff },
+      },
+      data: { lastActivityAt: now },
+    });
 
-  if (touched.count !== 1) {
-    return null;
+    if (touched.count !== 1) {
+      return null;
+    }
+
+    lastActivityAt = now;
   }
 
   return {
@@ -108,7 +113,7 @@ export async function resolveSession(
     userId: session.userId,
     isRestricted: session.isRestricted || session.user.bannedAt !== null,
     createdAt: session.createdAt,
-    lastActivityAt: now,
+    lastActivityAt,
     expiresAt: session.expiresAt,
     user: {
       id: session.user.id,

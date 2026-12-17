@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PageCheck",
-  description: "PageCheck Next.js migration baseline",
+  title: "پیج‌چک | انتخاب آگاهانه",
+  description: "تجربه‌ی واقعی خریداران از فروشگاه‌های آنلاین",
 };
 
 export default function RootLayout({
@@ -10,7 +11,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fa" dir="rtl">
-      <body>{children}</body>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

@@ -1,0 +1,81 @@
+@import "@fontsource-variable/vazirmatn/wght.css";
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --canvas: #f5f7f4;
+  --surface: #ffffff;
+  --surface-raised: #fbfcfa;
+  --ink: #172e2a;
+  --muted: #647773;
+  --line: #e3eae5;
+  --primary: #087c70;
+  --primary-strong: #06665d;
+  --primary-soft: #dff3ed;
+  --lime: #c9ef9a;
+  --warning: #c77b32;
+  --danger: #b74343;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-lime: var(--lime);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: "Vazirmatn Variable", Vazirmatn, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-feature-settings: "ss01" on;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #c9ef9a;
+  color: #172e2a;
+}
+
+:focus-visible {
+  outline: 3px solid #54b4a1;
+  outline-offset: 3px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
