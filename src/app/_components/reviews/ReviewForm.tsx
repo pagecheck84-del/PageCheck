@@ -50,7 +50,8 @@ type Props = {
   method: "POST" | "PATCH";
   redirectTo: string;
   cancelHref: string;
-  pageLabel: string;
+  pagePlatform: string;
+  pageHandle: string;
   initialValues?: {
     rating: number;
     outcome: ReviewOutcome;
@@ -67,7 +68,8 @@ export function ReviewForm({
   method,
   redirectTo,
   cancelHref,
-  pageLabel,
+  pagePlatform,
+  pageHandle,
   initialValues,
 }: Props) {
   const router = useRouter();
@@ -149,8 +151,8 @@ export function ReviewForm({
 
       <div className="rounded-2xl bg-primary-soft/60 p-4">
         <p className="text-xs font-bold text-primary">صفحه‌ی فروشگاه</p>
-        <p className="mt-1 break-all text-lg font-extrabold text-ink" dir="ltr">
-          {pageLabel}
+        <p className="mt-1 break-all text-lg font-extrabold text-ink">
+          {pagePlatform} · <span dir="ltr">@{pageHandle}</span>
         </p>
       </div>
 

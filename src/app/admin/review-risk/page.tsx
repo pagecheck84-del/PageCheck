@@ -4,6 +4,13 @@ import { Feedback } from "@/app/_components/Feedback";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { platformLabel } from "@/lib/pages/presentation";
+import { isSupportedPlatform } from "@/lib/platforms";
+import {
+  proofStateLabel,
+  reportReasonLabel,
+  reviewStatusLabel,
+} from "@/lib/ui/labels";
 import {
   RISK_REASON_LABELS,
 } from "@/lib/risk/signals";
@@ -154,11 +161,16 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="font-extrabold text-ink">
-                    بررسی #{review.id} از @{review.page.handle}
+                    بررسی #{review.id} از{" "}
+                    <span dir="ltr">@{review.page.handle}</span>
                   </h3>
                   <p className="mt-1 text-sm text-muted">
-                    {review.user.name} · {review.page.platform} · امتیاز ریسک{" "}
-                    {review.riskScore} · وضعیت {review.status}
+                    {review.user.name} ·{" "}
+                    {isSupportedPlatform(review.page.platform)
+                      ? platformLabel(review.page.platform)
+                      : "بستر پشتیبانی‌نشده"}{" "}
+                    · امتیاز ریسک {review.riskScore} · وضعیت{" "}
+                    {reviewStatusLabel(review.status)}
                   </p>
                   <p className="mt-1 text-xs text-muted">
                     ثبت: {dateLabel(review.createdAt)} · آخرین ارزیابی:{" "}
@@ -168,6 +180,7 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                 <Link
                   href={`/pages/${review.page.platform}/${encodeURIComponent(review.page.handle)}`}
                   className="text-sm font-bold text-primary"
+                  dir="ltr"
                 >
                   مشاهده صفحه
                 </Link>
@@ -188,7 +201,8 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                           مشاهده‌ی مدرک خصوصی
                         </Link>
                         <span className="text-muted">
-                          {asset.mimeType} · {asset.verificationState}
+                          <span dir="ltr">{asset.mimeType}</span> ·{" "}
+                          {proofStateLabel(asset.verificationState)}
                         </span>
                         {review.proofVerifiedAt === null && (
                           <form
@@ -299,7 +313,7 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                 {revision.user.name}
               </h3>
               <p className="mt-1 text-sm text-muted">
-                @{revision.review.page.handle} · امتیاز ریسک پیشنهادی{" "}
+                <span dir="ltr">@{revision.review.page.handle}</span> · امتیاز ریسک پیشنهادی{" "}
                 {revision.riskScore ?? "ارزیابی‌نشده"} · {dateLabel(revision.createdAt)}
               </p>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink">
@@ -319,7 +333,8 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                     مشاهده‌ی مدرک پیشنهادی
                   </Link>
                   <span className="mr-2 text-muted">
-                    {proposedProof.mimeType} · {proposedProof.verificationState}
+                    <span dir="ltr">{proposedProof.mimeType}</span> ·{" "}
+                    {proofStateLabel(proposedProof.verificationState)}
                   </span>
                 </p>
               )}
@@ -387,7 +402,8 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                   {report.user.name}
                 </h3>
                 <p className="mt-1 text-sm text-muted">
-                  @{report.review.page.handle} · {report.reasonCode ?? "بدون دسته"} ·{" "}
+                  <span dir="ltr">@{report.review.page.handle}</span> ·{" "}
+                  {reportReasonLabel(report.reasonCode)} ·{" "}
                   {dateLabel(report.createdAt)}
                 </p>
                 <p className="mt-3 text-sm leading-7 text-ink">{report.reason}</p>

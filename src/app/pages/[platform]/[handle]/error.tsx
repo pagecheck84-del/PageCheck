@@ -6,10 +6,10 @@ import { SiteHeader } from "@/app/_components/SiteHeader";
 
 export default function PageProfileError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("Page profile rendering failed", error.digest ?? error.name);
@@ -29,7 +29,7 @@ export default function PageProfileError({
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <button
             type="button"
-            onClick={reset}
+            onClick={retry}
             className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-primary px-6 text-sm font-extrabold text-white transition hover:bg-primary-strong"
           >
             تلاش دوباره

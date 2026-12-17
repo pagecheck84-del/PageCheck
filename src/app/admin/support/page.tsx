@@ -166,13 +166,15 @@ export default async function AdminSupportPage({ searchParams }: Props) {
                       {ticket.subject}
                     </Link>
                     <p className="mt-1 text-sm text-muted">
-                      {ticket.user.name} · {ticket.user.email} · {ticket.user.role === "buyer" ? "خریدار" : "فروشنده"}
+                      {ticket.user.name} ·{" "}
+                      <span dir="ltr">{ticket.user.email}</span> ·{" "}
+                      {ticket.user.role === "buyer" ? "خریدار" : "فروشنده"}
                     </p>
                     <p className="mt-1 text-xs text-muted">
                       {categoryLabels[ticket.category]} · {statusLabels[ticket.status]}
-                      {ticket.page && isSupportedPlatform(ticket.page.platform)
-                        ? ` · ${ticket.page.handle}`
-                        : ""}
+                      {ticket.page && isSupportedPlatform(ticket.page.platform) && (
+                        <> · <span dir="ltr">{ticket.page.handle}</span></>
+                      )}
                     </p>
                   </div>
                   <div className="text-left">

@@ -192,7 +192,7 @@ export default async function PageProfile({ params, searchParams }: PageProps) {
             </div>
             {(!session || session.user.role === UserRole.buyer) && (
               <Link
-                href={`/pages/${page.id}/reviews/create`}
+                href={`/reviews/create/${page.id}`}
                 className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-2xl bg-primary px-5 text-sm font-extrabold text-white shadow-[0_10px_24px_-14px_rgba(8,124,112,0.8)] transition hover:bg-primary-strong"
               >
                 ثبت تجربه‌ی خرید

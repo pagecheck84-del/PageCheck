@@ -6,6 +6,11 @@ import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { isSupportedPlatform } from "@/lib/platforms";
+import {
+  proofStateLabel,
+  reviewOutcomeLabel,
+  reviewStatusLabel,
+} from "@/lib/ui/labels";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -145,13 +150,13 @@ export default async function AdminReviewsPage({ searchParams }: Props) {
           <label className="text-sm font-semibold">وضعیت
             <select name="status" defaultValue={status ?? ""} className="mt-1 min-h-10 w-full rounded-lg border border-line bg-white px-3">
               <option value="">همه</option>
-              {Object.values(ReviewStatus).map((value) => <option key={value} value={value}>{value}</option>)}
+              {Object.values(ReviewStatus).map((value) => <option key={value} value={value}>{reviewStatusLabel(value)}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold">نتیجه‌ی خرید
             <select name="outcome" defaultValue={outcome ?? ""} className="mt-1 min-h-10 w-full rounded-lg border border-line bg-white px-3">
               <option value="">همه</option>
-              {Object.values(ReviewOutcome).map((value) => <option key={value} value={value}>{value}</option>)}
+              {Object.values(ReviewOutcome).map((value) => <option key={value} value={value}>{reviewOutcomeLabel(value)}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold">امتیاز
@@ -186,13 +191,15 @@ export default async function AdminReviewsPage({ searchParams }: Props) {
                 <header className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="font-extrabold text-ink">
-                      بررسی #{review.id} · @{review.page.handle}
+                      بررسی #{review.id} ·{" "}
+                      <span dir="ltr">@{review.page.handle}</span>
                     </h2>
                     <p className="mt-1 text-sm text-muted">
-                      {review.user.name} · {review.user.email} · {review.page.platform}
+                      {review.user.name} · <span dir="ltr">{review.user.email}</span> ·{" "}
+                      {review.page.platform === Platform.instagram ? "اینستاگرام" : "تلگرام"}
                     </p>
                     <p className="mt-1 text-xs text-muted">
-                      {review.status} · امتیاز {review.rating} · ریسک {review.riskScore} · {review._count.reports} گزارش
+                      {reviewStatusLabel(review.status)} · امتیاز {review.rating} · ریسک {review.riskScore} · {review._count.reports} گزارش
                     </p>
                   </div>
                   <Link href={`/pages/${review.page.platform}/${encodeURIComponent(review.page.handle)}`} className="text-sm font-bold text-primary">
@@ -203,7 +210,13 @@ export default async function AdminReviewsPage({ searchParams }: Props) {
                 {asset && (
                   <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                     <Link href={`/api/proofs/${asset.id}`} className="font-bold text-primary underline">مشاهده‌ی مدرک خصوصی</Link>
-                    <span className="text-muted">{asset.mimeType} · {(asset.byteSize / 1024).toFixed(0)} KB · {asset.verificationState}</span>
+                    <span className="text-muted">
+                      <span dir="ltr">{asset.mimeType}</span> ·{" "}
+                      {new Intl.NumberFormat("fa-IR").format(
+                        Math.ceil(asset.byteSize / 1024),
+                      )}{" "}
+                      کیلوبایت · {proofStateLabel(asset.verificationState)}
+                    </span>
                     {review.proofVerifiedAt === null && (
                       <form method="post" action={`/api/admin/reviews/${review.id}/verify-proof`} className="flex flex-wrap items-end gap-2">
                         <label className="text-xs font-bold">دلیل تأیید

@@ -7,6 +7,7 @@ import { claimProfileUrl } from "@/features/claims/code";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { isSupportedPlatform } from "@/lib/platforms";
+import { claimStatusLabel } from "@/lib/ui/labels";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -134,7 +135,7 @@ export default async function AdminPagesPage({ searchParams }: Props) {
             <select name="claim_status" defaultValue={status} className="mt-1 min-h-10 w-full rounded-lg border border-line bg-white px-3">
               <option value="">همه</option>
               {claimStatuses.map((value) => (
-                <option key={value} value={value}>{value}</option>
+                <option key={value} value={value}>{claimStatusLabel(value)}</option>
               ))}
             </select>
           </label>
@@ -152,14 +153,19 @@ export default async function AdminPagesPage({ searchParams }: Props) {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h2 className="font-extrabold text-ink">
-                      {page.platform === Platform.instagram ? "اینستاگرام" : "تلگرام"} · @{page.handle}
+                      {page.platform === Platform.instagram ? "اینستاگرام" : "تلگرام"} ·{" "}
+                      <span dir="ltr">@{page.handle}</span>
                     </h2>
                     <p className="mt-1 text-sm text-muted">
-                      {page.ownerName
-                        ? `${page.ownerName} · ${page.ownerEmail}`
-                        : "بدون مالک تأییدشده"}
+                      {page.ownerName && (
+                        <>
+                          {page.ownerName} ·{" "}
+                          <span dir="ltr">{page.ownerEmail}</span>
+                        </>
+                      )}
+                      {!page.ownerName && "بدون مالک تأییدشده"}
                       {" · "}{page.reviewCount} بررسی
-                      {" · آخرین ادعا: "}{page.latestClaimStatus ?? "ندارد"}
+                      {" · آخرین ادعا: "}{claimStatusLabel(page.latestClaimStatus)}
                     </p>
                     <a
                       href={claimProfileUrl(page.platform, page.handle)}

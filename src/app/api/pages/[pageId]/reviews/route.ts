@@ -48,7 +48,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!Number.isSafeInteger(pageId) || pageId < 1) {
     return authError("Invalid page ID", 400);
   }
-  const formPath = `/pages/${pageId}/reviews/create`;
+  const formPath = `/reviews/create/${pageId}`;
 
   let formData: FormData;
   try {

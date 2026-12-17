@@ -10,6 +10,11 @@ import { notFound, redirect } from "next/navigation";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import {
+  claimStatusLabel,
+  reportStatusLabel,
+  reviewStatusLabel,
+} from "@/lib/ui/labels";
 
 const adminLinks = [
   { href: "/admin/users", label: "کاربران" },
@@ -158,8 +163,11 @@ export default async function AdminDashboardPage() {
             <ul className="mt-4 space-y-3">
               {latestReviews.map((review) => (
                 <li key={review.id} className="border-t border-line pt-3 text-sm">
-                  <p className="font-bold">#{review.id} · @{review.page.handle}</p>
-                  <p className="mt-1 text-muted">{review.user.name} · {review.status}</p>
+                  <p className="font-bold">
+                    بررسی #{review.id} ·{" "}
+                    <span dir="ltr">@{review.page.handle}</span>
+                  </p>
+                  <p className="mt-1 text-muted">{review.user.name} · {reviewStatusLabel(review.status)}</p>
                 </li>
               ))}
             </ul>
@@ -169,8 +177,11 @@ export default async function AdminDashboardPage() {
             <ul className="mt-4 space-y-3">
               {latestReports.map((report) => (
                 <li key={report.id} className="border-t border-line pt-3 text-sm">
-                  <p className="font-bold">گزارش #{report.id} · @{report.review.page.handle}</p>
-                  <p className="mt-1 text-muted">{report.user.name} · {report.status}</p>
+                  <p className="font-bold">
+                    گزارش #{report.id} ·{" "}
+                    <span dir="ltr">@{report.review.page.handle}</span>
+                  </p>
+                  <p className="mt-1 text-muted">{report.user.name} · {reportStatusLabel(report.status)}</p>
                 </li>
               ))}
             </ul>
@@ -180,8 +191,14 @@ export default async function AdminDashboardPage() {
             <ul className="mt-4 space-y-3">
               {latestClaims.map((claim) => (
                 <li key={claim.id} className="border-t border-line pt-3 text-sm">
-                  <p className="font-bold">#{claim.id} · @{claim.handle}</p>
-                  <p className="mt-1 text-muted">{claim.user.name} · {claim.platform}</p>
+                  <p className="font-bold">
+                    مالکیت #{claim.id} · <span dir="ltr">@{claim.handle}</span>
+                  </p>
+                  <p className="mt-1 text-muted">
+                    {claim.user.name} ·{" "}
+                    {claim.platform === Platform.instagram ? "اینستاگرام" : "تلگرام"} ·{" "}
+                    {claimStatusLabel(claim.status)}
+                  </p>
                 </li>
               ))}
             </ul>

@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { Phase6Notice } from "@/app/_components/Phase6Notice";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { claimProfileUrl } from "@/features/claims/code";
 import { getCurrentSession } from "@/lib/auth/session";
 import { isSupportedPlatform } from "@/lib/platforms";
 import { prisma } from "@/lib/db";
+import { claimStatusLabel } from "@/lib/ui/labels";
 import { notFound, redirect } from "next/navigation";
 
 type Props = {
@@ -42,8 +44,6 @@ export default async function AdminClaimsPage({ searchParams }: Props) {
       take: 100,
     }),
   ]);
-  const status = typeof params.status === "string" ? params.status : null;
-
   return (
     <div className="min-h-screen bg-canvas">
       <SiteHeader />
@@ -57,12 +57,8 @@ export default async function AdminClaimsPage({ searchParams }: Props) {
             <Link href="/admin/support" className="text-primary">درخواست‌های پشتیبانی</Link>
             <Link href="/admin/users" className="text-primary">مدیریت کاربران</Link>
           </nav>
-          {status && (
-            <p role="status" className="mt-4 rounded-xl bg-primary-soft p-3 text-sm text-primary-strong">
-              {status}
-            </p>
-          )}
         </header>
+        <Phase6Notice params={params} />
 
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-7">
           <h2 className="text-xl font-extrabold">درخواست‌های در انتظار</h2>
@@ -82,10 +78,11 @@ export default async function AdminClaimsPage({ searchParams }: Props) {
                     <div className="flex flex-wrap justify-between gap-3">
                       <div>
                         <h3 className="font-bold">
-                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {claim.handle}
+                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+                          <span dir="ltr">{claim.handle}</span>
                         </h3>
                         <p className="mt-1 text-sm text-muted">
-                          {claim.user.name} · {claim.user.email}
+                          {claim.user.name} · <span dir="ltr">{claim.user.email}</span>
                         </p>
                         <a
                           href={claimProfileUrl(claim.platform, claim.handle)}
@@ -164,10 +161,12 @@ export default async function AdminClaimsPage({ searchParams }: Props) {
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <p className="font-bold">
-                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {claim.handle}
+                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+                          <span dir="ltr">{claim.handle}</span>
                         </p>
                         <p className="mt-1 text-sm text-muted">
-                          {claim.user.name} · {claim.user.email}
+                          {claim.user.name} · <span dir="ltr">{claim.user.email}</span>{" "}
+                          · {claimStatusLabel(claim.status)}
                         </p>
                         <a
                           href={claimProfileUrl(claim.platform, claim.handle)}

@@ -4,6 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import {
+  adminActionLabel,
+  adminActionOptions,
+  adminTargetLabel,
+  adminTargetOptions,
+} from "@/lib/ui/labels";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -112,10 +118,26 @@ export default async function AdminLogsPage({ searchParams }: Props) {
             <input name="q" maxLength={255} defaultValue={query} className="mt-1 min-h-10 w-full rounded-lg border border-line px-3" />
           </label>
           <label className="text-sm font-semibold">عملیات
-            <input name="action" maxLength={100} defaultValue={action} className="mt-1 min-h-10 w-full rounded-lg border border-line px-3" />
+            <select name="action" defaultValue={action} className="mt-1 min-h-10 w-full rounded-lg border border-line bg-white px-3">
+              <option value="">همه‌ی عملیات</option>
+              {action && !adminActionOptions.includes(action) && (
+                <option value={action}>سایر اقدامات</option>
+              )}
+              {adminActionOptions.map((value) => (
+                <option key={value} value={value}>{adminActionLabel(value)}</option>
+              ))}
+            </select>
           </label>
           <label className="text-sm font-semibold">نوع هدف
-            <input name="target_type" maxLength={100} defaultValue={targetType} className="mt-1 min-h-10 w-full rounded-lg border border-line px-3" />
+            <select name="target_type" defaultValue={targetType} className="mt-1 min-h-10 w-full rounded-lg border border-line bg-white px-3">
+              <option value="">همه‌ی موارد</option>
+              {targetType && !adminTargetOptions.includes(targetType) && (
+                <option value={targetType}>سایر موارد</option>
+              )}
+              {adminTargetOptions.map((value) => (
+                <option key={value} value={value}>{adminTargetLabel(value)}</option>
+              ))}
+            </select>
           </label>
           <label className="text-sm font-semibold">از تاریخ
             <input type="date" name="from" defaultValue={text(params.from, 10)} className="mt-1 min-h-10 w-full rounded-lg border border-line px-3" />
@@ -135,11 +157,17 @@ export default async function AdminLogsPage({ searchParams }: Props) {
               {actions.map((entry) => (
                 <li key={entry.id} className="py-4 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap justify-between gap-2">
-                    <p className="font-bold text-ink">{entry.action} · {entry.targetType} #{entry.targetId}</p>
+                    <p className="font-bold text-ink">
+                      {adminActionLabel(entry.action)} · {adminTargetLabel(entry.targetType)}{" "}
+                      <span dir="ltr">#{entry.targetId}</span>
+                    </p>
                     <time className="text-xs text-muted">{entry.createdAt.toLocaleString("fa-IR")}</time>
                   </div>
                   <p className="mt-1 text-sm text-muted">
-                    مدیر: {entry.admin ? `${entry.admin.name} · ${entry.admin.email}` : "حساب حذف‌شده"}
+                    مدیر: {entry.admin?.name ?? "حساب حذف‌شده"}
+                    {entry.admin && (
+                      <> · <span dir="ltr">{entry.admin.email}</span></>
+                    )}
                   </p>
                   {entry.reason && <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-ink">{entry.reason}</p>}
                 </li>

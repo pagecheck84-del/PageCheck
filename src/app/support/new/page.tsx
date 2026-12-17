@@ -102,7 +102,8 @@ export default async function NewSupportTicketPage({ searchParams }: Props) {
         <Phase6Notice params={params} />
         {contextPage && (
           <p className="mb-5 rounded-xl bg-primary-soft p-3 text-sm text-primary-strong">
-            موضوع مرتبط: {contextPage.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {contextPage.handle}
+            موضوع مرتبط: {contextPage.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+            <span dir="ltr">{contextPage.handle}</span>
           </p>
         )}
         <form

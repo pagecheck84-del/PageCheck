@@ -62,7 +62,8 @@ export default async function CreateReviewPage({ params }: Props) {
           method="POST"
           redirectTo="/my-reviews?status=review-quarantined"
           cancelHref={pageProfileHref}
-          pageLabel={`${platformLabel(page.platform)} · @${page.handle}`}
+          pagePlatform={platformLabel(page.platform)}
+          pageHandle={page.handle}
         />
       </section>
     </main>

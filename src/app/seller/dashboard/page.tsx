@@ -1,4 +1,5 @@
 import { CopyClaimCode } from "@/app/_components/CopyClaimCode";
+import { Phase6Notice } from "@/app/_components/Phase6Notice";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { adminInstagramUsername, claimProfileUrl } from "@/features/claims/code";
 import { getCurrentSession } from "@/lib/auth/session";
@@ -58,7 +59,6 @@ export default async function SellerDashboardPage({ searchParams }: Props) {
   ]);
 
   const adminUsername = adminInstagramUsername();
-  const status = typeof params.status === "string" ? params.status : null;
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -69,12 +69,8 @@ export default async function SellerDashboardPage({ searchParams }: Props) {
           <h1 className="mt-2 text-3xl font-black tracking-tight text-ink">
             صفحه‌ها و پاسخ‌های شما
           </h1>
-          {status === "claim_code_regenerated" && (
-            <p role="status" className="mt-4 rounded-xl bg-primary-soft p-3 text-sm text-primary-strong">
-              کد تازه ساخته شد.
-            </p>
-          )}
         </header>
+        <Phase6Notice params={params} />
 
         <section className="mb-8 rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-7">
           <h2 className="text-xl font-extrabold">درخواست‌های در انتظار بررسی</h2>
@@ -99,7 +95,8 @@ export default async function SellerDashboardPage({ searchParams }: Props) {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h3 className="font-bold">
-                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {claim.handle}
+                          {claim.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+                          <span dir="ltr">{claim.handle}</span>
                         </h3>
                         <a
                           href={claimProfileUrl(claim.platform, claim.handle)}
@@ -116,9 +113,14 @@ export default async function SellerDashboardPage({ searchParams }: Props) {
                     </div>
 
                     <p className="mt-4 text-sm leading-7 text-muted">
-                      {claim.platform === "instagram"
-                        ? `کد را از همان حساب کاربری در پیام مستقیم برای @${adminUsername} بفرستید.`
-                        : "کد را در توضیحات کانال یا حساب تلگرامِ مورد ادعا قرار دهید."}
+                      {claim.platform === "instagram" ? (
+                        <>
+                          کد را از همان حساب کاربری در پیام مستقیم برای{" "}
+                          <span dir="ltr">@{adminUsername}</span> بفرستید.
+                        </>
+                      ) : (
+                        "کد را در توضیحات کانال یا حساب تلگرامِ مورد ادعا قرار دهید."
+                      )}
                     </p>
                     {claim.platform === "instagram" && (
                       <a
@@ -173,7 +175,8 @@ export default async function SellerDashboardPage({ searchParams }: Props) {
               {pages.map((page) => (
                 <article key={page.id} className="rounded-2xl border border-line p-4 sm:p-5">
                   <h3 className="font-bold">
-                    {page.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {page.handle}
+                    {page.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+                    <span dir="ltr">{page.handle}</span>
                   </h3>
                   {page.reviews.length === 0 ? (
                     <p className="mt-3 text-sm text-muted">هنوز دیدگاهی برای این صفحه ثبت نشده است.</p>

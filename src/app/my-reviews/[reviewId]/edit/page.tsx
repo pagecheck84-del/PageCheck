@@ -87,7 +87,8 @@ export default async function EditReviewPage({ params }: Props) {
             method="PATCH"
             redirectTo="/my-reviews?status=review-edit-pending"
             cancelHref="/my-reviews"
-            pageLabel={`${platformLabel(review.page.platform)} · @${review.page.handle}`}
+            pagePlatform={platformLabel(review.page.platform)}
+            pageHandle={review.page.handle}
             initialValues={{
               rating: review.rating,
               outcome: review.outcome,

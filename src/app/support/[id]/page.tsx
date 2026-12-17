@@ -6,6 +6,7 @@ import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { isSupportedPlatform } from "@/lib/platforms";
 import { prisma } from "@/lib/db";
+import { claimStatusLabel } from "@/lib/ui/labels";
 import { notFound, redirect } from "next/navigation";
 
 type Props = {
@@ -69,17 +70,21 @@ export default async function SupportTicketPage({ params, searchParams }: Props)
         )}
         {(ticket.page && isSupportedPlatform(ticket.page.platform)) && (
           <p className="mb-4 rounded-xl bg-surface-raised p-3 text-sm text-muted">
-            صفحه: {ticket.page.platform === "instagram" ? "اینستاگرام" : "تلگرام"} · {ticket.page.handle}
+            صفحه: {ticket.page.platform === "instagram" ? "اینستاگرام" : "تلگرام"} ·{" "}
+            <span dir="ltr">{ticket.page.handle}</span>
           </p>
         )}
         {ticket.review && isSupportedPlatform(ticket.review.page.platform) && (
           <p className="mb-4 rounded-xl bg-surface-raised p-3 text-sm text-muted">
-            دیدگاه #{ticket.review.id} · {ticket.review.page.handle}
+            دیدگاه #{ticket.review.id} ·{" "}
+            <span dir="ltr">{ticket.review.page.handle}</span>
           </p>
         )}
         {ticket.claim && isSupportedPlatform(ticket.claim.platform) && (
           <p className="mb-4 rounded-xl bg-surface-raised p-3 text-sm text-muted">
-            ادعای مالکیت #{ticket.claim.id} · {ticket.claim.handle} ({ticket.claim.status})
+            ادعای مالکیت #{ticket.claim.id} ·{" "}
+            <span dir="ltr">{ticket.claim.handle}</span> ·{" "}
+            {claimStatusLabel(ticket.claim.status)}
           </p>
         )}
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-7">
