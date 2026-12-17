@@ -1,6 +1,39 @@
 import Link from "next/link";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { ButtonLink, SiteHeader } from "@/app/_components/SiteHeader";
 import { HomeSearch } from "@/app/_components/HomeSearch";
+import { PageCard } from "@/app/_components/pages/PageCard";
+import {
+  HandleInputError,
+  normalizeHandle,
+} from "@/lib/pages/handle-normalizer";
+import {
+  findPublicPagesByHandle,
+  getRecentPublicPages,
+} from "@/lib/pages/queries";
+
+export const metadata: Metadata = {
+  title: "جست‌وجوی تجربه‌های خرید | پیج‌چک",
+  description:
+    "تجربه‌ی خریداران از فروشگاه‌های اینستاگرام و تلگرام را بخوانید و آگاهانه‌تر انتخاب کنید.",
+};
+
+const handleErrorMessages: Record<string, string> = {
+  invalid_url: "پیوند معتبر اینستاگرام یا تلگرام را وارد کنید.",
+  missing_username: "آیدی فروشگاه در پیوند پیدا نشد.",
+  profile_link_only: "لطفاً پیوند صفحه‌ی اصلی فروشگاه را وارد کنید.",
+  instagram_content_link: "پیوند پست یا محتوای اینستاگرام پشتیبانی نمی‌شود.",
+  telegram_invite: "پیوند دعوت تلگرام قابل جست‌وجو نیست.",
+  invalid_handle: "آیدی معتبر اینستاگرام یا تلگرام را وارد کنید.",
+  invalid_instagram_handle: "آیدی اینستاگرام معتبر نیست.",
+  invalid_telegram_handle: "آیدی تلگرام معتبر نیست.",
+  platform_mismatch: "پیوند با پلتفرم انتخاب‌شده هم‌خوانی ندارد.",
+};
+
+type HomePageProps = {
+  searchParams: Promise<{ q?: string | string[] }>;
+};
 
 function SparkleIcon() {
   return (
@@ -19,7 +52,33 @@ function CheckIcon() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const parameters = await searchParams;
+  const query = typeof parameters.q === "string" ? parameters.q : "";
+  let searchError: string | null = null;
+  let normalized = null;
+
+  if (query.trim() !== "") {
+    try {
+      normalized = normalizeHandle(query);
+    } catch (error) {
+      if (!(error instanceof HandleInputError)) {
+        throw error;
+      }
+      searchError = handleErrorMessages[error.code];
+    }
+  }
+
+  const [recentPages, searchResults] = await Promise.all([
+    getRecentPublicPages(),
+    normalized ? findPublicPagesByHandle(normalized) : Promise.resolve(null),
+  ]);
+
+  if (searchResults?.length === 1) {
+    const page = searchResults[0];
+    redirect(`/pages/${page.platform}/${encodeURIComponent(page.handle)}`);
+  }
+
   return (
     <main className="min-h-screen overflow-hidden bg-canvas">
       <SiteHeader />
@@ -55,7 +114,11 @@ export default function HomePage() {
             </p>
 
             <div className="mt-8 max-w-2xl">
-              <HomeSearch />
+              <HomeSearch
+                key={query}
+                initialQuery={query}
+                error={searchError}
+              />
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-muted">
               <span className="inline-flex items-center gap-2">
@@ -150,6 +213,68 @@ export default function HomePage() {
               </span>
             </div>
           </div>
+        </div>
+      </section>
+
+      {searchResults !== null && (
+        <section
+          aria-labelledby="search-results-heading"
+          className="px-4 pb-12 sm:px-7 lg:px-10"
+        >
+          <div className="mx-auto max-w-7xl">
+            <h2
+              id="search-results-heading"
+              className="mb-5 text-xl font-black text-ink"
+            >
+              نتایج جست‌وجو
+            </h2>
+            {searchResults.length > 0 ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {searchResults.map((page) => (
+                  <PageCard key={page.id} page={page} />
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-[24px] border border-line bg-white p-6 text-sm leading-7 text-muted">
+                فروشگاهی با این آیدی پیدا نشد.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section
+        aria-labelledby="recent-pages-heading"
+        className="px-4 pb-14 sm:px-7 sm:pb-20 lg:px-10"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-extrabold text-primary">
+                تجربه‌های تازه
+              </p>
+              <h2
+                id="recent-pages-heading"
+                className="mt-2 text-xl font-black text-ink sm:text-2xl"
+              >
+                فروشگاه‌هایی که بررسی شده‌اند
+              </h2>
+            </div>
+            <span className="text-xs text-muted">
+              {recentPages.length} صفحه
+            </span>
+          </div>
+          {recentPages.length > 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {recentPages.map((page) => (
+                <PageCard key={page.id} page={page} />
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-[24px] border border-line bg-white p-6 text-sm leading-7 text-muted">
+              هنوز تجربه‌ای برای نمایش ثبت نشده است.
+            </p>
+          )}
         </div>
       </section>
 

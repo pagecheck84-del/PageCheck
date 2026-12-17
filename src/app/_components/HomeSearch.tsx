@@ -1,24 +1,34 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useTransition, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 
-export function HomeSearch() {
-  const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+export function HomeSearch({
+  initialQuery,
+  error,
+}: {
+  initialQuery: string;
+  error: string | null;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!query.trim()) {
-      setSubmitted(false);
-      return;
-    }
-    setSubmitted(true);
+    const formData = new FormData(event.currentTarget);
+    const query = String(formData.get("q") ?? "");
+    const destination = query.trim()
+      ? `/?q=${encodeURIComponent(query)}`
+      : "/";
+    startTransition(() => router.push(destination));
   }
 
   return (
-    <div>
+    <div aria-busy={isPending}>
       <form
         role="search"
+        action="/"
+        method="get"
         onSubmit={handleSubmit}
         className="flex flex-col gap-2 rounded-[22px] border border-line bg-white p-2 shadow-[0_16px_45px_-30px_rgba(13,49,41,0.28)] sm:flex-row sm:items-center"
       >
@@ -36,31 +46,29 @@ export function HomeSearch() {
         </span>
         <input
           id="shop-search"
+          name="q"
           type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSubmitted(false);
-          }}
+          defaultValue={initialQuery}
           placeholder="آیدی یا لینک فروشگاه را وارد کنید"
           className="h-12 min-w-0 flex-1 rounded-2xl bg-transparent px-4 text-sm text-ink outline-none placeholder:text-[#97a7a1] sm:h-[58px] sm:px-2"
         />
         <button
           type="submit"
-          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-sm font-extrabold text-white shadow-[0_8px_18px_-12px_rgba(8,124,112,0.9)] transition hover:bg-primary-strong focus-visible:outline-offset-4 sm:min-h-[58px] sm:px-7"
+          disabled={isPending}
+          className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-sm font-extrabold text-white shadow-[0_8px_18px_-12px_rgba(8,124,112,0.9)] transition hover:bg-primary-strong focus-visible:outline-offset-4 disabled:cursor-wait disabled:opacity-70 sm:min-h-[58px] sm:px-7"
         >
-          جست‌وجو
+          {isPending ? "در حال جست‌وجو…" : "جست‌وجو"}
           <svg viewBox="0 0 24 24" fill="none" className="size-4">
             <path d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
       </form>
-      {submitted ? (
+      {error ? (
         <p
-          className="mt-3 rounded-xl border border-[#f1dfbf] bg-[#fff9ed] px-4 py-3 text-xs leading-6 text-[#8a5a21]"
-          role="status"
+          className="mt-3 rounded-xl border border-danger/20 bg-[#fff5f4] px-4 py-3 text-xs leading-6 text-danger"
+          role="alert"
         >
-          اتصال جست‌وجوی فروشگاه‌ها در گام بعدی فعال می‌شود.
+          {error}
         </p>
       ) : (
         <div className="mt-3 flex items-start gap-3 rounded-xl border border-line/80 bg-white/55 px-4 py-3">
@@ -71,11 +79,8 @@ export function HomeSearch() {
             </svg>
           </span>
           <span>
-            <span className="block text-xs font-bold text-ink">
-              هنوز فروشگاهی جست‌وجو نشده
-            </span>
             <span className="mt-1 block text-[11px] leading-5 text-muted">
-              آیدی یا لینک اینستاگرام و تلگرام را وارد کنید.
+              آیدی یا لینک صفحه‌ی اینستاگرام و تلگرام را جست‌وجو کنید.
             </span>
           </span>
         </div>

@@ -19,7 +19,8 @@ export function isPublicPagePath(pathname: string): boolean {
     pathname === "/register/seller" ||
     pathname === "/forgot-password" ||
     pathname === "/reset-password" ||
-    pathname.startsWith("/reset-password/")
+    pathname.startsWith("/reset-password/") ||
+    /^\/pages\/[^/]+\/[^/]+$/.test(pathname)
   );
 }
 

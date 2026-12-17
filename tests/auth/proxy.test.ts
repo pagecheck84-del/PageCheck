@@ -96,6 +96,9 @@ describe("server-wide restricted-session enforcement", () => {
   it("requires a session for protected pages and APIs", async () => {
     getRequestSession.mockResolvedValue(null);
 
+    const publicPageResponse = await proxy(
+      new NextRequest("https://pagecheck.example/pages/instagram/example"),
+    );
     const pageResponse = await proxy(
       new NextRequest("https://pagecheck.example/profile"),
     );
@@ -103,6 +106,7 @@ describe("server-wide restricted-session enforcement", () => {
       new NextRequest("https://pagecheck.example/api/sessions"),
     );
 
+    expect(publicPageResponse.status).toBe(200);
     expect(pageResponse.headers.get("location")).toBe(
       "https://pagecheck.example/login",
     );

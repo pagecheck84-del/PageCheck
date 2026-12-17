@@ -163,6 +163,7 @@ Create and reuse these Next.js surfaces:
    - Normalize case for lookup while retaining stored casing for display. A recognized platform URL restricts results to that platform; a plain handle searches both supported platforms.
    - Redirect to the profile when exactly one matching page exists; render matching cards when multiple pages share the handle; render a clear empty state for no matches and a Persian error for malformed/unsupported URLs.
    - List at most 12 pages with published reviews, ordered by latest published review time descending, then page ID descending. Show platform, handle, published review count, and weighted average.
+   - Add a Persian page title and meta description for home discovery.
    - Never include Basalam in visible platform choices, text, filters, normalized input, or query results. Preserve the existing Basalam page and claims in storage; do not delete, update, migrate, or expose them.
    - Preserve the home support/contact entry point and keep it routed to the available support workflow; admin-specific inbox routing remains role-checked server-side when that route is migrated.
 2. `GET /pages/{platform}/{handle}`
@@ -170,6 +171,8 @@ Create and reuse these Next.js surfaces:
    - Show only published reviews. Include reviewer display name, rating, outcome, body, edited date when present, published seller reply, and like/dislike counts. Show a proof badge only when proof is verified; never render proof paths or private review fields.
    - Show the published review count, a one-decimal score average, the trust bar, and a held-review notice when applicable. Compute averages and trust weights using only published, non-held reviews. If there is no eligible score weight, show the existing no-rating state and zero trust percentages.
    - Support `sort=newest` and `sort=helpful`; newest ties use created time then ID descending. Helpful ordering uses the sum of vote values descending, then created time and ID descending.
+   - Paginate published reviews at 10 per page using the `page` query parameter. Keep the selected sort in pagination links; switching sort starts at page 1. Invalid page values resolve to page 1, and page numbers beyond the final page redirect to the last valid page.
+   - Generate a profile title and meta description from its public handle/platform and published public statistics only.
    - Preserve guest login links for vote/reaction prompts and show logged-in viewers' existing vote state. Render the existing buyer-only review CTA with the Phase 4 destination, without implementing review creation or vote/reaction mutations in this phase.
    - Include responsive loading, empty, not-found, success/flash, and error states using the shared components.
 
@@ -186,7 +189,7 @@ Create and reuse these Next.js surfaces:
 **Expected Next.js files/components**
 
 - Reuse `src/app/globals.css`, `src/app/_components/SiteHeader.tsx`, `src/app/_components/HomeSearch.tsx`, and the existing color/type/button/card patterns.
-- Add `src/app/pages/[platform]/[handle]/page.tsx` and `src/lib/pages/queries.ts` for public reads.
+- Add `src/app/pages/[platform]/[handle]/page.tsx` and `src/lib/pages/queries.ts` for public reads, pagination, and public aggregates.
 - Add `src/lib/pages/handle-normalizer.ts` for Instagram/Telegram parsing and validation, with explicit supported-platform guards.
 - Add focused components such as `PageCard`, `ReviewCard`, `TrustMeter`, `ReviewSort`, `EmptyState`, and `PageProfileSkeleton` under `src/app/_components/pages/`. Extract existing UI primitives only where reused; avoid a general component framework.
 - Add page/profile and normalization tests under `tests/pages/`; extend proxy tests to lock the banned-user boundary.
@@ -201,9 +204,10 @@ Create and reuse these Next.js surfaces:
 
 - Normalizer: blank input, `@` and case handling, Instagram and Telegram profile URLs/aliases, allowed HTTP(S) schemes, malformed/external URLs, embedded credentials, Instagram content URLs, Telegram invite URLs, short-link paths, invalid handles, unsupported Basalam host/platform, and URL/platform mismatch.
 - Home: exact one-result redirect; multiple cross-platform matches; case-insensitive lookup with original display casing; recent 12 limit and deterministic ordering; no-review pages excluded; empty search, no-results state, and invalid-URL Persian message.
-- Profile: Instagram and Telegram resolve; unsupported/Basalam and unknown profiles return 404; hidden reviews and unpublished replies are excluded; published held reviews appear but do not influence average/trust; weighted average and outcome percentages including zero-weight edge case; proof badge only for verified proof and no proof path leakage; newest/helpful tie-breaking; reviewer/reply content and counts; guest and buyer-specific controls.
+- Profile: Instagram and Telegram resolve; unsupported/Basalam and unknown profiles return 404; hidden reviews and unpublished replies are excluded; published held reviews appear but do not influence average/trust; weighted average and outcome percentages including zero-weight edge case; proof badge only for verified proof and no proof path leakage; newest/helpful tie-breaking; 10-review pagination and sort-preserving links; reviewer/reply content and counts; guest and buyer-specific controls; profile title/meta description.
 - Access: ordinary sessions can read supported public pages; restricted/banned sessions are denied home, page profiles, search, and every mutation/API by default while retaining only read-only support GETs and logout. Assert support-page reads do not mark messages read and restricted session resolution does not update session activity.
-- Acceptance tests must confirm the original SQLite counts and `migration-test` counts remain unchanged; never perform test writes on `migration-test`.
+- All tests that write database records must target the disposable Neon child branch `phase2-readonly-check-20261217`, never the original SQLite database, `migration-test`, or production. Delete only that disposable child branch after test runs; retain `migration-test` and production.
+- Acceptance tests must confirm the original SQLite counts and `migration-test` counts remain unchanged.
 
 **Completion criteria**
 
