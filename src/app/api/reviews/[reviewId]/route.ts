@@ -5,6 +5,14 @@ import { proposeBuyerReviewRevision } from "@/features/reviews/update-revision";
 import { requireRole, requireSameOrigin } from "@/lib/auth/guards";
 import { authError, formError } from "@/lib/auth/http";
 import { validateReviewForm } from "@/lib/reviews/validation";
+import {
+  deleteProof,
+  ProofRequestTooLargeError,
+  ProofUploadError,
+  readBoundedMultipartFormData,
+  uploadProof,
+  type ProofMetadata,
+} from "@/lib/storage/proof";
 
 type RouteContext = { params: Promise<{ reviewId: string }> };
 
@@ -44,8 +52,11 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   let formData: FormData;
   try {
-    formData = await request.formData();
+    formData = await readBoundedMultipartFormData(request);
   } catch (error) {
+    if (error instanceof ProofRequestTooLargeError) {
+      return failureResponse(request, 413, "proof_request_too_large", formPath);
+    }
     if (error instanceof TypeError) {
       return authError("Invalid form data", 400);
     }
@@ -63,14 +74,36 @@ export async function PATCH(request: Request, context: RouteContext) {
     );
   }
 
+  let proof: ProofMetadata | null = null;
+  try {
+    if (validation.proofFile) {
+      proof = await uploadProof(validation.proofFile);
+    }
+  } catch (error) {
+    if (error instanceof ProofUploadError) {
+      return failureResponse(
+        request,
+        error.code === "proof_too_large" ? 413 : 422,
+        error.code,
+        formPath,
+        { proof: error.code },
+      );
+    }
+    throw error;
+  }
+
   try {
     await proposeBuyerReviewRevision({
       userId: guard.session.userId,
       reviewId,
       input: validation.value,
       removeProof: validation.removeProof,
+      proof,
     });
   } catch (error) {
+    if (proof) {
+      await deleteProof(proof.storageKey);
+    }
     if (error instanceof ReviewActionError) {
       return failureResponse(request, error.status, error.code, formPath);
     }

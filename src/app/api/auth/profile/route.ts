@@ -12,6 +12,8 @@ import { updateUserProfile } from "@/lib/auth/user-actions";
 import { verificationMessage } from "@/lib/mail/messages";
 import {
   getMailTransport,
+  MailDeliveryError,
+  MailTransportConfigurationError,
   MailTransportUnavailableError,
   sendMail,
 } from "@/lib/mail/transport";
@@ -45,7 +47,10 @@ export async function POST(request: Request) {
     try {
       transport = getMailTransport();
     } catch (error) {
-      if (error instanceof MailTransportUnavailableError) {
+      if (
+        error instanceof MailTransportUnavailableError ||
+        error instanceof MailTransportConfigurationError
+      ) {
         console.error("Email verification transport is unavailable");
         return formError(request, 503, "email_unavailable", "/profile");
       }
@@ -60,10 +65,18 @@ export async function POST(request: Request) {
     });
 
     if (result.emailChanged && result.verificationToken && transport) {
-      await sendMail(
-        verificationMessage(email, requestBaseUrl(request), result.verificationToken),
-        transport,
-      );
+      try {
+        await sendMail(
+          verificationMessage(email, requestBaseUrl(request), result.verificationToken),
+          transport,
+        );
+      } catch (error) {
+        if (!(error instanceof MailDeliveryError)) {
+          throw error;
+        }
+        console.error("Verification email delivery failed");
+        return formError(request, 503, "email_delivery_failed", "/profile");
+      }
     }
 
     return formResponse(

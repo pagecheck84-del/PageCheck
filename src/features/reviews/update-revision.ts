@@ -9,6 +9,7 @@ import {
 } from "@/lib/risk/signals";
 import type { ReviewInput } from "@/lib/reviews/validation";
 import { lockBuyer, ReviewActionError, startOfUtcDay } from "./shared";
+import type { ProofMetadata } from "@/lib/storage/proof";
 
 const REVIEW_EDIT_LIMIT = 3;
 const REVIEW_EDIT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -19,12 +20,14 @@ export async function proposeBuyerReviewRevision({
   reviewId,
   input,
   removeProof,
+  proof,
   now = new Date(),
 }: {
   userId: number;
   reviewId: number;
   input: ReviewInput;
   removeProof: boolean;
+  proof?: ProofMetadata | null;
   now?: Date;
 }) {
   return prisma.$transaction(async (transaction) => {
@@ -108,10 +111,11 @@ export async function proposeBuyerReviewRevision({
       body: input.body,
       amount: input.amount === null ? null : Number(input.amount),
       purchased_at: input.purchasedAt?.toISOString().slice(0, 10) ?? null,
-      proof_path: removeProof ? null : review.proofPath,
+      proof_path: proof?.storageKey ?? (removeProof ? null : review.proofPath),
     };
 
-    const proposedProofPath = removeProof ? null : review.proofPath;
+    const proposedProofPath =
+      proof?.storageKey ?? (removeProof ? null : review.proofPath);
     const subject: RiskSubject = {
       id: review.id,
       userId: review.userId,
@@ -147,6 +151,22 @@ export async function proposeBuyerReviewRevision({
       },
       select: { id: true },
     });
+
+    if (proof) {
+      await transaction.proofAsset.create({
+        data: {
+          reviewId,
+          uploadedById: userId,
+          storageKey: proof.storageKey,
+          mimeType: proof.mimeType,
+          byteSize: proof.byteSize,
+          sha256: proof.sha256,
+          width: proof.width,
+          height: proof.height,
+          createdAt: now,
+        },
+      });
+    }
 
     await transaction.reviewSubmissionEvent.create({
       data: {

@@ -28,6 +28,16 @@ export async function issuePasswordResetToken(
   return token;
 }
 
+export async function revokePasswordResetToken(
+  email: string,
+  token: string,
+  client: PrismaClient = prisma,
+): Promise<void> {
+  await client.passwordResetToken.deleteMany({
+    where: { email, token: hashOpaqueToken(token) },
+  });
+}
+
 export async function consumePasswordResetToken(
   email: string,
   token: string,

@@ -20,7 +20,12 @@ export type ReviewInput = {
 };
 
 export type ReviewFormValidation =
-  | { valid: true; value: ReviewInput; removeProof: boolean }
+  | {
+      valid: true;
+      value: ReviewInput;
+      removeProof: boolean;
+      proofFile: File | null;
+    }
   | { valid: false; errors: ReviewFormErrors };
 
 const MAX_AMOUNT = 4_294_967_295;
@@ -96,8 +101,13 @@ export function validateReviewForm(formData: FormData): ReviewFormValidation {
   }
 
   const proofValue = formData.get("proof");
-  if (proofValue !== null && typeof proofValue !== "string" && proofValue.size > 0) {
-    errors.proof = "upload_unavailable";
+  let proofFile: File | null = null;
+  if (proofValue instanceof File) {
+    if (proofValue.size > 0) {
+      proofFile = proofValue;
+    }
+  } else if (proofValue !== null && proofValue !== "") {
+    errors.proof = "invalid_file";
   }
 
   const removeProofValue = formData.get("remove_proof");
@@ -123,5 +133,6 @@ export function validateReviewForm(formData: FormData): ReviewFormValidation {
     valid: true,
     value: { rating, outcome: outcomeText, body, amount, purchasedAt },
     removeProof,
+    proofFile,
   };
 }

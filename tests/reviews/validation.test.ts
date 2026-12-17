@@ -25,6 +25,7 @@ describe("review form validation", () => {
         purchasedAt: new Date("2026-10-01T00:00:00.000Z"),
       },
       removeProof: false,
+      proofFile: null,
     });
   });
 
@@ -46,7 +47,7 @@ describe("review form validation", () => {
     }
   });
 
-  it("keeps proof upload unavailable while accepting a proof removal proposal", () => {
+  it("accepts proof uploads and proof removal proposals", () => {
     const formData = validFormData();
     formData.set("remove_proof", "1");
     const removal = validateReviewForm(formData);
@@ -55,9 +56,9 @@ describe("review form validation", () => {
     const uploaded = validFormData();
     uploaded.set("proof", new Blob(["proof"]), "receipt.png");
     const uploadResult = validateReviewForm(uploaded);
-    expect(uploadResult.valid).toBe(false);
-    if (!uploadResult.valid) {
-      expect(uploadResult.errors.proof).toBe("upload_unavailable");
+    expect(uploadResult.valid).toBe(true);
+    if (uploadResult.valid) {
+      expect(uploadResult.proofFile?.name).toBe("receipt.png");
     }
   });
 });

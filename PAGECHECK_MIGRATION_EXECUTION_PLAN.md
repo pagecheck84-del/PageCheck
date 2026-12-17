@@ -453,6 +453,13 @@ Laravel creates pending claims without proving page ownership. PageCheck instead
 - Complete audit action and no automatic deletion
 - Transactional verification/reset mail, send throttles, delivery/bounce handling
 
+**Approved Phase 7 implementation decisions**
+
+- Proofs use private Vercel Blob, with a 4 MiB file limit and a 4.5 MiB multipart request limit. The server verifies JPEG, PNG, WebP, or PDF content, stores checksums and image dimensions, and streams proofs through an authenticated route to the uploader or an admin; public Blob URLs are never returned.
+- Upload alone does not affect risk scoring. Only audited admin verification marks proof verified and triggers reevaluation. A pending revision's proposed proof is visible to admins and is verified after that revision is approved.
+- Email uses the existing transport interface and development transport, with Gmail SMTP selected only when both `SMTP_USER` and `SMTP_APP_PASSWORD` are configured. `PUBLIC_APP_URL` controls message links. Password-reset delivery/configuration failures keep the same generic response, log no address or token, and revoke an undelivered token.
+- No SMTP credentials are used by tests and tests do not send real mail. Bounce webhooks and a dedicated email-event table are deferred until an email provider/domain with delivery events is selected; failures are reported through sanitized server logs.
+
 **Laravel files/logic**
 
 - `AdminController.php`, `AdminReviewRevisionController.php`, `AdminSupportController.php`
@@ -462,29 +469,28 @@ Laravel creates pending claims without proving page ownership. PageCheck instead
 **Expected new files/components**
 
 - `src/features/admin/**`
-- `src/lib/storage.ts`, private object signed URL route
-- `src/lib/mail.ts` and React Email templates
+- `src/lib/storage/proof.ts`, authenticated private-proof route
+- `src/lib/mail/transport.ts` and message templates
 - `src/lib/audit.ts`
 - Admin table/filter/pagination components
 
 **Database changes**
 
 - `proof_assets` with key, MIME, byte size, SHA-256, dimensions, uploader, verification/scan state
-- Email delivery/event logs
-- Preserve and expand `admin_actions`
+- Preserve and expand `admin_actions`; no email-event table unless the selected provider exposes delivery events
 
 **Required tests**
 
 - All AdminTools tests
-- Proof MIME/size/checksum/authorization and signed URL expiry
+- Proof MIME/size/checksum, private access authorization, and upload-without-score-change
 - Hide/restore/revision/claim/report/support audit consistency
-- Email template/delivery mock and resend/reset throttle
+- Email transport mocks, generic password-reset delivery failure, token revocation, and resend/reset throttles
 
 **Completion criteria**
 
 - Private proof cannot be accessed by guest, buyer, seller, or wrong admin route.
 - Every moderation mutation writes an exact audit/action record.
-- Resend or selected API sends real domain-verified verification/reset mail in preview.
+- Verification/reset delivery works in preview when the approved SMTP transport is configured; tests never send real email.
 
 ## Phase 8 - Data migration and cutover rehearsal
 

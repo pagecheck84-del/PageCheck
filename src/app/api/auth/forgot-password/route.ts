@@ -8,10 +8,16 @@ import {
 import { requireSameOrigin } from "@/lib/auth/guards";
 import { consumeRateLimit } from "@/lib/auth/rate-limit";
 import { normalizeEmail, validateEmail } from "@/lib/auth/validation";
-import { issuePasswordResetToken, PASSWORD_RESET_EMAIL_COOLDOWN_MS } from "@/lib/auth/password-reset";
+import {
+  issuePasswordResetToken,
+  PASSWORD_RESET_EMAIL_COOLDOWN_MS,
+  revokePasswordResetToken,
+} from "@/lib/auth/password-reset";
 import { passwordResetMessage } from "@/lib/mail/messages";
 import {
   getMailTransport,
+  MailDeliveryError,
+  MailTransportConfigurationError,
   MailTransportUnavailableError,
   type MailTransport,
   sendMail,
@@ -65,14 +71,12 @@ export async function POST(request: Request) {
   try {
     mailTransport = getMailTransport();
   } catch (error) {
-    if (error instanceof MailTransportUnavailableError) {
+    if (
+      error instanceof MailTransportUnavailableError ||
+      error instanceof MailTransportConfigurationError
+    ) {
       console.error("Password reset email transport is unavailable");
-      return formResponse(
-        request,
-        503,
-        "Password reset is temporarily unavailable.",
-        "/forgot-password",
-      );
+      return genericAcceptedResponse(request);
     }
     throw error;
   }
@@ -87,10 +91,18 @@ export async function POST(request: Request) {
   });
   if (user) {
     const token = await issuePasswordResetToken(email);
-    await sendMail(
-      passwordResetMessage(email, requestBaseUrl(request), token),
-      mailTransport,
-    );
+    try {
+      await sendMail(
+        passwordResetMessage(email, requestBaseUrl(request), token),
+        mailTransport,
+      );
+    } catch (error) {
+      if (!(error instanceof MailDeliveryError)) {
+        throw error;
+      }
+      await revokePasswordResetToken(email, token);
+      console.error("Password reset email delivery failed");
+    }
   }
 
   return genericAcceptedResponse(request);

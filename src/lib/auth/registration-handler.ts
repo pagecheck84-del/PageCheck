@@ -15,6 +15,8 @@ import { validateDisplayName, validateEmail, validatePasswordPair } from "@/lib/
 import { verificationMessage } from "@/lib/mail/messages";
 import {
   getMailTransport,
+  MailDeliveryError,
+  MailTransportConfigurationError,
   MailTransportUnavailableError,
   type MailTransport,
   sendMail,
@@ -54,7 +56,10 @@ export async function handleRegistration(
   try {
     mailTransport = getMailTransport();
   } catch (error) {
-    if (error instanceof MailTransportUnavailableError) {
+    if (
+      error instanceof MailTransportUnavailableError ||
+      error instanceof MailTransportConfigurationError
+    ) {
       console.error("Registration email transport is unavailable");
       return formError(
         request,
@@ -102,20 +107,37 @@ export async function handleRegistration(
       ...(platform ? { platform, handle: fields.handle } : {}),
     });
 
-    await sendMail(
-      verificationMessage(
-        registration.user.email,
-        requestBaseUrl(request),
-        registration.verificationToken,
-      ),
-      mailTransport,
-    );
-
     const session = await createSession(
       registration.user.id,
       false,
       request,
     );
+    try {
+      await sendMail(
+        verificationMessage(
+          registration.user.email,
+          requestBaseUrl(request),
+          registration.verificationToken,
+        ),
+        mailTransport,
+      );
+    } catch (error) {
+      if (!(error instanceof MailDeliveryError)) {
+        throw error;
+      }
+      console.error("Registration email delivery failed");
+      return addSessionCookie(
+        formError(
+          request,
+          503,
+          "email_delivery_failed",
+          "/verify-email",
+        ),
+        session.token,
+        session.expiresAt,
+      );
+    }
+
     const response = formResponse(
       request,
       201,

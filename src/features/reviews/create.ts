@@ -10,6 +10,7 @@ import {
 import type { RiskSubject } from "@/lib/risk/signals";
 import type { ReviewInput } from "@/lib/reviews/validation";
 import { lockBuyer, ReviewActionError, startOfUtcDay } from "./shared";
+import type { ProofMetadata } from "@/lib/storage/proof";
 
 const NEW_ACCOUNT_AGE_DAYS = 3;
 const NEW_ACCOUNT_DAILY_LIMIT = 2;
@@ -20,11 +21,13 @@ export async function createBuyerReview({
   userId,
   pageId,
   input,
+  proof,
   now = new Date(),
 }: {
   userId: number;
   pageId: number;
   input: ReviewInput;
+  proof?: ProofMetadata | null;
   now?: Date;
 }) {
   return prisma.$transaction(async (transaction) => {
@@ -87,6 +90,7 @@ export async function createBuyerReview({
         body: input.body,
         amount: input.amount,
         purchasedAt: input.purchasedAt,
+        proofPath: proof?.storageKey ?? null,
         status: ReviewStatus.pending,
         scoreWeight: newAccount ? "0.25" : "1.00",
         reviewerIsNewAccount: newAccount,
@@ -111,6 +115,22 @@ export async function createBuyerReview({
         heldFromScore: true,
       },
     });
+
+    if (proof) {
+      await transaction.proofAsset.create({
+        data: {
+          reviewId: review.id,
+          uploadedById: userId,
+          storageKey: proof.storageKey,
+          mimeType: proof.mimeType,
+          byteSize: proof.byteSize,
+          sha256: proof.sha256,
+          width: proof.width,
+          height: proof.height,
+          createdAt: now,
+        },
+      });
+    }
 
     await transaction.reviewSubmissionEvent.create({
       data: {

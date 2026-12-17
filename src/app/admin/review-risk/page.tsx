@@ -58,6 +58,9 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
       include: {
         user: { select: { name: true } },
         page: { select: { platform: true, handle: true } },
+        proofAssets: {
+          select: { id: true, storageKey: true, mimeType: true, verificationState: true },
+        },
       },
       orderBy: [
         { suspiciousVotesFlaggedAt: { sort: "desc", nulls: "last" } },
@@ -73,6 +76,14 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
           include: {
             user: { select: { name: true } },
             page: { select: { platform: true, handle: true } },
+            proofAssets: {
+              select: {
+                id: true,
+                storageKey: true,
+                mimeType: true,
+                verificationState: true,
+              },
+            },
           },
         },
         user: { select: { name: true } },
@@ -164,6 +175,45 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
               <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink">
                 {review.body}
               </p>
+              {review.proofPath && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                  {review.proofAssets
+                    .filter((asset) => asset.storageKey === review.proofPath)
+                    .map((asset) => (
+                      <span key={asset.id} className="flex flex-wrap items-center gap-3">
+                        <Link
+                          href={`/api/proofs/${asset.id}`}
+                          className="font-bold text-primary underline"
+                        >
+                          مشاهده‌ی مدرک خصوصی
+                        </Link>
+                        <span className="text-muted">
+                          {asset.mimeType} · {asset.verificationState}
+                        </span>
+                        {review.proofVerifiedAt === null && (
+                          <form
+                            method="post"
+                            action={`/api/admin/reviews/${review.id}/verify-proof`}
+                            className="flex flex-wrap items-end gap-2"
+                          >
+                            <label className="text-xs font-bold">
+                              دلیل تأیید
+                              <input
+                                name="reason"
+                                required
+                                maxLength={1000}
+                                className="mt-1 min-h-9 rounded-lg border border-line px-2"
+                              />
+                            </label>
+                            <button className="min-h-9 rounded-lg border border-line bg-white px-3 text-xs font-bold">
+                              تأیید مدرک و ارزیابی دوباره
+                            </button>
+                          </form>
+                        )}
+                      </span>
+                    ))}
+                </div>
+              )}
               <ul className="mt-3 flex flex-wrap gap-2 text-xs">
                 {reasonLabels(review.riskReasonCodes).map((label) => (
                   <li
@@ -227,11 +277,23 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
           <h2 className="text-xl font-extrabold text-ink">
             پیشنهادهای ویرایش ({revisions.length})
           </h2>
-          {revisions.map((revision) => (
-            <article
-              key={revision.id}
-              className="rounded-2xl border border-line bg-white p-5"
-            >
+          {revisions.map((revision) => {
+            const snapshot = revision.proposedSnapshot;
+            const proposedProofPath =
+              typeof snapshot === "object" &&
+              snapshot !== null &&
+              !Array.isArray(snapshot) &&
+              typeof snapshot.proof_path === "string"
+                ? snapshot.proof_path
+                : null;
+            const proposedProof = revision.review.proofAssets.find(
+              (asset) => asset.storageKey === proposedProofPath,
+            );
+            return (
+              <article
+                key={revision.id}
+                className="rounded-2xl border border-line bg-white p-5"
+              >
               <h3 className="font-extrabold text-ink">
                 ویرایش #{revision.id} برای بررسی #{revision.reviewId} ·{" "}
                 {revision.user.name}
@@ -241,13 +303,26 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                 {revision.riskScore ?? "ارزیابی‌نشده"} · {dateLabel(revision.createdAt)}
               </p>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-ink">
-                {typeof revision.proposedSnapshot === "object" &&
-                revision.proposedSnapshot !== null &&
-                !Array.isArray(revision.proposedSnapshot) &&
-                typeof revision.proposedSnapshot.body === "string"
-                  ? revision.proposedSnapshot.body
+                {typeof snapshot === "object" &&
+                snapshot !== null &&
+                !Array.isArray(snapshot) &&
+                typeof snapshot.body === "string"
+                  ? snapshot.body
                   : "محتوای پیشنهادی نامعتبر است."}
               </p>
+              {proposedProof && (
+                <p className="mt-2 text-sm">
+                  <Link
+                    href={`/api/proofs/${proposedProof.id}`}
+                    className="font-bold text-primary underline"
+                  >
+                    مشاهده‌ی مدرک پیشنهادی
+                  </Link>
+                  <span className="mr-2 text-muted">
+                    {proposedProof.mimeType} · {proposedProof.verificationState}
+                  </span>
+                </p>
+              )}
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <form
                   method="post"
@@ -288,7 +363,8 @@ export default async function ReviewRiskQueuePage({ searchParams }: Props) {
                 </form>
               </div>
             </article>
-          ))}
+            );
+          })}
         </section>
 
         <section className="mt-10 space-y-4">

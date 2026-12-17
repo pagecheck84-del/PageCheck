@@ -25,6 +25,10 @@ const messages: Record<string, string> = {
   review_not_found: "بررسی پیدا نشد.",
   page_not_found: "صفحه‌ی فروشگاه پیدا نشد.",
   forbidden: "اجازه‌ی انجام این کار را ندارید.",
+  proof_too_large: "حجم مدرک نباید بیشتر از ۴ مگابایت باشد.",
+  proof_request_too_large: "حجم درخواست از حد مجاز بیشتر است.",
+  invalid_proof_type: "فقط تصویر JPEG، PNG، WebP یا فایل PDF پذیرفته می‌شود.",
+  invalid_proof: "فایل مدرک معتبر نیست.",
 };
 
 const fieldLabels: Record<ReviewFormField, string> = {
@@ -33,7 +37,7 @@ const fieldLabels: Record<ReviewFormField, string> = {
   body: "متن بررسی را وارد کنید و حداکثر ۵۰۰۰ نویسه بنویسید.",
   amount: "مبلغ باید عددی بین صفر تا ۴٬۲۹۴٬۹۶۷٬۲۹۵ باشد.",
   purchased_at: "تاریخ خرید معتبر نیست.",
-  proof: "بارگذاری مدرک در این نسخه فعال نیست.",
+  proof: "فایل مدرک معتبر نیست یا حجم آن بیشتر از ۴ مگابایت است.",
   remove_proof: "درخواست حذف مدرک معتبر نیست.",
 };
 
@@ -262,28 +266,33 @@ export function ReviewForm({
         <legend className="px-2 text-sm font-bold text-ink">مدرک خرید</legend>
         <input
           type="file"
-          accept="image/jpeg,image/png,image/webp"
-          disabled
+          name="proof"
+          accept="image/jpeg,image/png,image/webp,application/pdf"
           aria-describedby="proof-note"
           className="block w-full text-sm text-muted file:me-3 file:rounded-lg file:border-0 file:bg-surface-raised file:px-3 file:py-2 file:font-semibold"
         />
         <p id="proof-note" className="text-xs leading-6 text-muted">
-          بارگذاری مدرک در این نسخه هنوز فعال نیست.
+          تصویر JPEG، PNG، WebP یا PDF تا ۴ مگابایت. مدرک خصوصی است و فقط شما و مدیران می‌توانند آن را ببینند؛ بارگذاری به‌تنهایی امتیاز بررسی را تغییر نمی‌دهد.
         </p>
         {fieldErrors.proof && (
           <p className="text-xs text-danger">{fieldLabels.proof}</p>
         )}
         {initialValues?.hasProof && (
-          <label className="flex items-center gap-2 text-sm text-muted">
-            <input
-              name="remove_proof"
-              type="checkbox"
-              value="1"
-              defaultChecked={initialValues.removeProof}
-              className="size-4 rounded border-line accent-primary"
-            />
-            حذف مدرک فعلی از پیشنهاد ویرایش
-          </label>
+          <>
+            <p className="text-xs text-muted">
+              مدرک فعلی حفظ می‌شود؛ انتخاب فایل تازه آن را با مدرک پیشنهادی جایگزین می‌کند.
+            </p>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <input
+                name="remove_proof"
+                type="checkbox"
+                value="1"
+                defaultChecked={initialValues.removeProof}
+                className="size-4 rounded border-line accent-primary"
+              />
+              حذف مدرک فعلی از پیشنهاد ویرایش
+            </label>
+          </>
         )}
       </fieldset>
 

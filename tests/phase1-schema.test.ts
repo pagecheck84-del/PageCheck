@@ -17,6 +17,10 @@ const phase4Migration = readFileSync(
   "prisma/migrations/20261217081616_review_submission_events/migration.sql",
   "utf8",
 );
+const phase7Migration = readFileSync(
+  "prisma/migrations/20261217144500_phase7_proof_assets/migration.sql",
+  "utf8",
+);
 
 describe("Phase 1 Prisma baseline", () => {
   it("preserves Laravel role values exactly", () => {
@@ -72,7 +76,9 @@ describe("Phase 1 Prisma baseline", () => {
     expect(phase4Migration).toContain('CREATE TABLE "review_submission_events"');
     expect(schema).not.toContain("model AbuseEvent");
     expect(schema).toContain("model ReviewSubmissionEvent");
-    expect(schema).not.toContain("model ProofAsset");
+    expect(schema).toContain("model ProofAsset");
+    expect(phase7Migration).toContain('CREATE TABLE "proof_assets"');
+    expect(phase4Migration).not.toContain('CREATE TABLE "proof_assets"');
   });
 });
 

@@ -10,6 +10,8 @@ import { consumeRateLimit } from "@/lib/auth/rate-limit";
 import { verificationMessage } from "@/lib/mail/messages";
 import {
   getMailTransport,
+  MailDeliveryError,
+  MailTransportConfigurationError,
   MailTransportUnavailableError,
   sendMail,
 } from "@/lib/mail/transport";
@@ -49,7 +51,10 @@ export async function POST(request: Request) {
   try {
     transport = getMailTransport();
   } catch (error) {
-    if (error instanceof MailTransportUnavailableError) {
+    if (
+      error instanceof MailTransportUnavailableError ||
+      error instanceof MailTransportConfigurationError
+    ) {
       console.error("Email verification transport is unavailable");
       return formError(request, 503, "email_unavailable", "/verify-email");
     }
@@ -57,10 +62,18 @@ export async function POST(request: Request) {
   }
 
   const token = await issueVerificationToken(user.id);
-  await sendMail(
-    verificationMessage(user.email, requestBaseUrl(request), token),
-    transport,
-  );
+  try {
+    await sendMail(
+      verificationMessage(user.email, requestBaseUrl(request), token),
+      transport,
+    );
+  } catch (error) {
+    if (!(error instanceof MailDeliveryError)) {
+      throw error;
+    }
+    console.error("Verification email delivery failed");
+    return formError(request, 503, "email_delivery_failed", "/verify-email");
+  }
 
   return formResponse(request, 200, "verification_link_sent", "/verify-email");
 }

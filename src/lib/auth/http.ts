@@ -126,6 +126,7 @@ export function requestIp(request: Request): string {
 
 export function requestBaseUrl(request: Request): string {
   const appOrigin =
+    process.env.PUBLIC_APP_URL ??
     process.env.APP_ORIGIN ??
     process.env.NEXT_PUBLIC_APP_URL ??
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null);

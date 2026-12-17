@@ -69,6 +69,9 @@ export default async function MyReviewsPage({ searchParams }: Props) {
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 1,
       },
+      proofAssets: {
+        select: { id: true, storageKey: true },
+      },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
@@ -142,6 +145,14 @@ export default async function MyReviewsPage({ searchParams }: Props) {
               const proposedProof = snapshotValue(proposed, "proof_path");
               const hasPendingRevision =
                 latestRevision?.status === ReviewRevisionStatus.pending;
+              const currentProof = review.proofAssets.find(
+                (asset) => asset.storageKey === review.proofPath,
+              );
+              const proposedProofAsset = review.proofAssets.find(
+                (asset) =>
+                  typeof proposedProof === "string" &&
+                  asset.storageKey === proposedProof,
+              );
               const editable =
                 review.status !== ReviewStatus.hidden && !hasPendingRevision;
               const pageHref = isSupportedPlatform(review.page.platform)
@@ -173,7 +184,22 @@ export default async function MyReviewsPage({ searchParams }: Props) {
                         مبلغ: {formatAmount(Number(review.amount))} تومان
                       </span>
                     )}
-                    {review.proofPath !== null && <span>مدرک پیوست شده</span>}
+                    {review.proofPath !== null && (
+                      <span>
+                        مدرک پیوست شده
+                        {currentProof && (
+                          <>
+                            {" · "}
+                            <Link
+                              href={`/api/proofs/${currentProof.id}`}
+                              className="font-bold text-primary underline"
+                            >
+                              مشاهده‌ی مدرک
+                            </Link>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-4 whitespace-pre-wrap text-sm leading-8 text-ink">
                     {review.body}
@@ -210,6 +236,17 @@ export default async function MyReviewsPage({ searchParams }: Props) {
                           {proposedProof === null
                             ? "مدرک در پیشنهاد حذف می‌شود."
                             : "پیشنهاد شامل مدرک خرید است."}
+                          {proposedProofAsset && (
+                            <>
+                              {" "}
+                              <Link
+                                href={`/api/proofs/${proposedProofAsset.id}`}
+                                className="font-bold text-primary underline"
+                              >
+                                مشاهده‌ی مدرک پیشنهادی
+                              </Link>
+                            </>
+                          )}
                         </p>
                       )}
                     </section>
