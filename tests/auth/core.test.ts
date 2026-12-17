@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/auth/crypto";
 import { getRequestSession } from "../../src/lib/auth/session";
 import {
+  isBuyerReviewReturnPath,
   isPublicAuthPath,
   isRestrictedSessionAllowed,
   isStateChangingMethod,
@@ -80,6 +81,14 @@ describe("restricted-session route policy", () => {
     expect(isStateChangingMethod("HEAD")).toBe(false);
     expect(isStateChangingMethod("POST")).toBe(true);
     expect(isStateChangingMethod("DELETE")).toBe(true);
+  });
+
+  it("allows only buyer review destinations as post-login return paths", () => {
+    expect(isBuyerReviewReturnPath("/pages/42/reviews/create")).toBe(true);
+    expect(isBuyerReviewReturnPath("/my-reviews")).toBe(true);
+    expect(isBuyerReviewReturnPath("/my-reviews/42/edit")).toBe(true);
+    expect(isBuyerReviewReturnPath("//attacker.example")).toBe(false);
+    expect(isBuyerReviewReturnPath("/admin/users")).toBe(false);
   });
 });
 

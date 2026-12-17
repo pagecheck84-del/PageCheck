@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 type RateLimitRecord = {
@@ -17,7 +17,7 @@ export async function consumeRateLimit(
   identity: string,
   limit: number,
   windowMs: number,
-  client: PrismaClient = prisma,
+  client: PrismaClient | Prisma.TransactionClient = prisma,
   now: Date = new Date(),
 ): Promise<RateLimitResult> {
   const keyHash = createHash("sha256")

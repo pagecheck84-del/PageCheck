@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   isPublicAuthPath,
   isPublicPagePath,
+  isBuyerReviewReturnPath,
   isRestrictedSessionAllowed,
   isStateChangingMethod,
 } from "@/lib/auth/access";
@@ -37,7 +38,14 @@ export async function proxy(request: NextRequest) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    return NextResponse.redirect(new URL("/login", request.url));
+    const loginUrl = new URL("/login", request.url);
+    if (
+      request.method === "GET" &&
+      isBuyerReviewReturnPath(pathname)
+    ) {
+      loginUrl.searchParams.set("redirectTo", pathname);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

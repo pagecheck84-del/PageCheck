@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LoginForm } from "@/app/_components/LoginForm";
 import { SiteHeader } from "@/app/_components/SiteHeader";
+import { isBuyerReviewReturnPath } from "@/lib/auth/access";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -10,6 +11,11 @@ export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const error = typeof params.error === "string" ? params.error : undefined;
   const status = typeof params.status === "string" ? params.status : undefined;
+  const redirectTo =
+    typeof params.redirectTo === "string" &&
+    isBuyerReviewReturnPath(params.redirectTo)
+      ? params.redirectTo
+      : undefined;
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -85,7 +91,11 @@ export default async function LoginPage({ searchParams }: Props) {
               </p>
 
               <div className="mt-8">
-                <LoginForm initialError={error} initialStatus={status} />
+                <LoginForm
+                  initialError={error}
+                  initialStatus={status}
+                  redirectTo={redirectTo}
+                />
               </div>
 
               <div className="my-7 flex items-center gap-3 text-xs text-[#9aa9a3]">

@@ -13,6 +13,10 @@ const phase2Migration = readFileSync(
   "prisma/migrations/20261217000000_phase2_auth/migration.sql",
   "utf8",
 );
+const phase4Migration = readFileSync(
+  "prisma/migrations/20261217081616_review_submission_events/migration.sql",
+  "utf8",
+);
 
 describe("Phase 1 Prisma baseline", () => {
   it("preserves Laravel role values exactly", () => {
@@ -60,12 +64,14 @@ describe("Phase 1 Prisma baseline", () => {
     expect(baselineMigration).not.toMatch(/CREATE TABLE "email_verification_tokens"/);
   });
 
-  it("adds authentication operational tables only in the Phase 2 migration", () => {
+  it("keeps authentication and review event tables in separate phase migrations", () => {
     expect(phase2Migration).toMatch(/CREATE TABLE "rate_limit_windows"/);
     expect(phase2Migration).toMatch(/CREATE TABLE "auth_sessions"/);
     expect(phase2Migration).toMatch(/CREATE TABLE "email_verification_tokens"/);
+    expect(phase2Migration).not.toContain('CREATE TABLE "review_submission_events"');
+    expect(phase4Migration).toContain('CREATE TABLE "review_submission_events"');
     expect(schema).not.toContain("model AbuseEvent");
-    expect(schema).not.toContain("model ReviewSubmissionEvent");
+    expect(schema).toContain("model ReviewSubmissionEvent");
     expect(schema).not.toContain("model ProofAsset");
   });
 });

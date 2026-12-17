@@ -102,6 +102,11 @@ describe("server-wide restricted-session enforcement", () => {
     const pageResponse = await proxy(
       new NextRequest("https://pagecheck.example/profile"),
     );
+    const reviewFormResponse = await proxy(
+      new NextRequest(
+        "https://pagecheck.example/pages/42/reviews/create?source=profile",
+      ),
+    );
     const apiResponse = await proxy(
       new NextRequest("https://pagecheck.example/api/sessions"),
     );
@@ -109,6 +114,11 @@ describe("server-wide restricted-session enforcement", () => {
     expect(publicPageResponse.status).toBe(200);
     expect(pageResponse.headers.get("location")).toBe(
       "https://pagecheck.example/login",
+    );
+    const loginUrl = new URL(reviewFormResponse.headers.get("location")!);
+    expect(loginUrl.pathname).toBe("/login");
+    expect(loginUrl.searchParams.get("redirectTo")).toBe(
+      "/pages/42/reviews/create",
     );
     expect(apiResponse.status).toBe(401);
   });

@@ -20,9 +20,11 @@ function messageFor(code: string | null): string | null {
 export function LoginForm({
   initialError,
   initialStatus,
+  redirectTo,
 }: {
   initialError?: string;
   initialStatus?: string;
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -92,6 +94,9 @@ export function LoginForm({
           <span aria-hidden="true" className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-current text-xs font-bold">✓</span>
           <p>{success}</p>
         </div>
+      )}
+      {redirectTo && (
+        <input type="hidden" name="redirectTo" value={redirectTo} />
       )}
 
       <div className="space-y-2">
