@@ -25,6 +25,8 @@ export default async function ProfilePage({ searchParams }: Props) {
       <Feedback params={params} />
       <p>Role: {user.role}</p>
       {user.role === "admin" && <p><Link href="/admin/users">Manage users</Link></p>}
+      {user.role === "seller" && <p><Link href="/seller/dashboard">پنل فروشنده</Link></p>}
+      {user.role !== "admin" && <p><Link href="/support">پشتیبانی</Link></p>}
       <p>Email status: {user.emailVerifiedAt ? "Verified" : "Unverified"}</p>
       {!user.emailVerifiedAt && <p><a href="/verify-email">Verify email</a></p>}
       <form method="post" action="/api/auth/profile">

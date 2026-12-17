@@ -81,6 +81,10 @@ export default async function AdminUsersPage({ searchParams }: Props) {
       <p>
         <Link href="/admin/review-risk">Open anti-fraud moderation queue</Link>
       </p>
+      <p className="flex flex-wrap gap-4">
+        <Link href="/admin/claims">مدیریت ادعاهای مالکیت</Link>
+        <Link href="/admin/support">درخواست‌های پشتیبانی</Link>
+      </p>
       <form method="get" action="/admin/users">
         <label>
           Search name or email
