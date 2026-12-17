@@ -63,8 +63,9 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
+  let review: Awaited<ReturnType<typeof createBuyerReview>>;
   try {
-    await createBuyerReview({
+    review = await createBuyerReview({
       userId: guard.session.userId,
       pageId,
       input: validation.value,
@@ -89,8 +90,18 @@ export async function POST(request: Request, context: RouteContext) {
 
   return NextResponse.json(
     {
-      message: "review_quarantined",
-      redirectTo: "/my-reviews?status=review-quarantined",
+      message:
+        review.status === "pending"
+          ? "review_quarantined"
+          : review.heldFromScore
+            ? "review_held_from_score"
+            : "review_published",
+      redirectTo:
+        review.status === "pending"
+          ? "/my-reviews?status=review-quarantined"
+          : review.heldFromScore
+            ? "/my-reviews?status=review-held-from-score"
+            : "/my-reviews?status=review-published",
     },
     { status: 201 },
   );

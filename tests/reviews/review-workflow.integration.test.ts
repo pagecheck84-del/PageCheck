@@ -190,7 +190,7 @@ describe.skipIf(!enabled)("buyer review workflow on a disposable branch", () => 
     expect(await prisma.review.count({ where: { pageId: page.id } })).toBe(0);
   }, 90_000);
 
-  it("creates quarantined reviews, records events, and prevents duplicate pairs atomically", async () => {
+  it("scores low-risk reviews, records events, and prevents duplicate pairs atomically", async () => {
     const buyer = await createUser();
     limitUserIds.push(buyer.id);
     const page = await createTestPage();
@@ -219,8 +219,10 @@ describe.skipIf(!enabled)("buyer review workflow on a disposable branch", () => 
         },
       },
     });
-    expect(review.status).toBe(ReviewStatus.pending);
+    expect(review.status).toBe(ReviewStatus.published);
     expect(review.heldFromScore).toBe(false);
+    expect(review.riskScoringVersion).toBe(1);
+    expect(review.riskAssessedAt).not.toBeNull();
     expect(review.scoreWeight.toNumber()).toBe(1);
     expect(review.reviewerIsNewAccount).toBe(false);
     expect(review.amount).toBe(875_000n);
@@ -267,7 +269,7 @@ describe.skipIf(!enabled)("buyer review workflow on a disposable branch", () => 
     expect(reviews).toHaveLength(2);
     expect(reviews.every((review) => review.reviewerIsNewAccount)).toBe(true);
     expect(reviews.every((review) => review.scoreWeight.toNumber() === 0.25)).toBe(true);
-    expect(reviews.every((review) => review.status === ReviewStatus.pending)).toBe(true);
+    expect(reviews.every((review) => review.status === ReviewStatus.published)).toBe(true);
   }, 90_000);
 
   it("limits submissions to five per hour", async () => {

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { Prisma } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import type { ReviewOutcome } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isSupportedPlatform, type SupportedPlatform } from "@/lib/platforms";
@@ -40,6 +40,7 @@ export type PublicReview = {
   dislikesCount: number;
   currentVote: number;
   reply: {
+    id: number;
     body: string;
     authorName: string;
     likesCount: number;
@@ -71,6 +72,7 @@ type ReviewDetailsRow = {
   dislikes_count: number;
   current_vote: number | null;
   reply_body: string | null;
+  reply_id: number | null;
   reply_author_name: string | null;
   reply_likes_count: number;
   reply_dislikes_count: number;
@@ -233,6 +235,7 @@ export async function getPublicReviews(
       review_votes.dislikes_count,
       review_votes.current_vote,
       reply.body AS reply_body,
+      reply.id AS reply_id,
       reply_author.name AS reply_author_name,
       reply_votes.likes_count AS reply_likes_count,
       reply_votes.dislikes_count AS reply_dislikes_count,
@@ -288,9 +291,12 @@ export async function getPublicReviews(
       dislikesCount: row.dislikes_count,
       currentVote: row.current_vote ?? 0,
       reply:
-        row.reply_body === null || row.reply_author_name === null
+        row.reply_body === null ||
+        row.reply_id === null ||
+        row.reply_author_name === null
           ? null
           : {
+                id: row.reply_id,
               body: row.reply_body,
               authorName: row.reply_author_name,
               likesCount: row.reply_likes_count,
@@ -299,4 +305,8 @@ export async function getPublicReviews(
             },
     }];
   });
+}
+
+export function canSubmitReports(role: UserRole | null): boolean {
+  return role === UserRole.buyer;
 }

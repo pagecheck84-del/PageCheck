@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { ReviewOutcome } from "@prisma/client";
+import { VoteControls } from "@/app/_components/pages/VoteControls";
 import type { PublicReview } from "@/lib/pages/profile-queries";
 import { formatCount } from "@/lib/pages/presentation";
 
@@ -11,69 +11,18 @@ const outcomeLabels: Record<ReviewOutcome, string> = {
   scam: "کلاهبرداری",
 };
 
-function VoteSummary({
-  label,
-  likes,
-  dislikes,
-  currentVote,
-  loginLinks,
-}: {
-  label: string;
-  likes: number;
-  dislikes: number;
-  currentVote: number;
-  loginLinks: boolean;
-}) {
-  const votes = [
-    { value: 1, title: "پسندیدم", count: likes },
-    { value: -1, title: "نپسندیدم", count: dislikes },
-  ];
-
-  return (
-    <div
-      className="flex flex-wrap items-center gap-2"
-      aria-label={label}
-    >
-      {votes.map((vote) => {
-        const selected = currentVote === vote.value;
-        const className = `rounded-full border px-3 py-1.5 text-xs font-semibold ${
-          selected
-            ? "border-primary/30 bg-primary-soft text-primary-strong"
-            : "border-line bg-white text-muted"
-        }`;
-        const text = `${vote.title} · ${formatCount(vote.count)}`;
-
-        return loginLinks ? (
-          <Link
-            key={vote.value}
-            href="/login"
-            className={`${className} transition hover:border-primary/40 hover:text-primary`}
-          >
-            {text}
-          </Link>
-        ) : (
-          <span
-            key={vote.value}
-            className={className}
-            aria-label={
-              selected ? `رأی فعلی شما: ${vote.title}` : undefined
-            }
-            data-current-vote={selected || undefined}
-          >
-            {text}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 export function ReviewCard({
   review,
-  authenticated,
+  viewerId,
+  canVote,
+  canReact,
+  canReport,
 }: {
   review: PublicReview;
-  authenticated: boolean;
+  viewerId: number | null;
+  canVote: boolean;
+  canReact: boolean;
+  canReport: boolean;
 }) {
   const hasProblemOutcome = review.outcome !== "as_expected";
   const editedDate = review.editedAt
@@ -133,25 +82,81 @@ export function ReviewCard({
             {review.reply.body}
           </p>
           <div className="mt-3">
-            <VoteSummary
+            <VoteControls
+              kind="reply"
+              targetId={review.reply.id}
               label="واکنش‌ها به پاسخ فروشنده"
               likes={review.reply.likesCount}
               dislikes={review.reply.dislikesCount}
               currentVote={review.reply.currentVote}
-              loginLinks={false}
+              canInteract={canReact}
+              loginLinks={viewerId === null}
             />
           </div>
         </section>
       )}
 
       <div className="mt-5 border-t border-line pt-4">
-        <VoteSummary
+        <VoteControls
+          kind="review"
+          targetId={review.id}
           label="رأی‌های بررسی"
           likes={review.likesCount}
           dislikes={review.dislikesCount}
           currentVote={review.currentVote}
-          loginLinks={!authenticated}
+          canInteract={canVote && viewerId !== review.reviewerId}
+          loginLinks={viewerId === null}
         />
+        {canReport && viewerId !== review.reviewerId && (
+          <details className="mt-4 rounded-xl border border-line bg-white p-3">
+            <summary className="cursor-pointer text-xs font-bold text-muted">
+              گزارش این بررسی
+            </summary>
+            <form
+              method="post"
+              action={`/api/reviews/${review.id}/reports`}
+              className="mt-3 space-y-3"
+            >
+              <label className="block text-xs font-semibold text-ink">
+                دلیل گزارش
+                <select
+                  name="reason_code"
+                  required
+                  defaultValue=""
+                  className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm"
+                >
+                  <option value="" disabled>
+                    انتخاب کنید
+                  </option>
+                  <option value="fake_or_coordinated">
+                    گزارش جعلی یا هماهنگ
+                  </option>
+                  <option value="duplicate_or_spam">
+                    گزارش تکراری یا هرزنامه
+                  </option>
+                  <option value="abusive_or_private">
+                    محتوای توهین‌آمیز یا اطلاعات خصوصی
+                  </option>
+                  <option value="other">دلیل دیگر</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-ink">
+                توضیح (اختیاری)
+                <textarea
+                  name="details"
+                  maxLength={200}
+                  className="mt-1.5 min-h-20 w-full rounded-lg border border-line bg-canvas p-3 text-sm"
+                />
+              </label>
+              <button
+                type="submit"
+                className="rounded-lg border border-line px-4 py-2 text-xs font-bold text-ink transition hover:border-primary/40 hover:text-primary"
+              >
+                ارسال گزارش
+              </button>
+            </form>
+          </details>
+        )}
       </div>
     </article>
   );

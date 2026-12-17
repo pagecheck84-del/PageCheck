@@ -78,6 +78,9 @@ export default async function AdminUsersPage({ searchParams }: Props) {
   return (
     <main>
       <h1>Manage users</h1>
+      <p>
+        <Link href="/admin/review-risk">Open anti-fraud moderation queue</Link>
+      </p>
       <form method="get" action="/admin/users">
         <label>
           Search name or email

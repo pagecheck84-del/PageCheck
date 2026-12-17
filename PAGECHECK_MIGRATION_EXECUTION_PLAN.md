@@ -264,58 +264,125 @@ Create and reuse these Next.js surfaces:
 
 ## Phase 5 - Anti-fraud, ratings, votes, and report queue
 
-**Exact features**
+### Verified Laravel behavior (parity baseline)
 
-- Preserve all existing risk signals, weights, thresholds, Persian labels, retroactive burst reevaluation, held/quarantine states, proof verification release, suspicious-vote flags, and audit actions.
-- Preserve vote/reaction eligibility: 24-hour account age, buyer-only, no own review, no owner of claimed page, and hidden review/reply denial.
-- One mutable like/dislike per user/target, 30 mutations/hour, suspicious 10-dislikes/hour and >50% new-account vote share flags.
-- Add buyer-facing report submission, report reason validation, duplicate/cluster limits, admin clustering view, and immutable report audit.
-- Add Turnstile on registration and repeated review/report/vote abuse-sensitive paths; fail closed only for token or provider-required actions, never silently waive server risk rules.
-- Add optional HMAC IP/device clusters, short retention, and disposable-email checks that are advisory, not sole ban triggers.
+`ReviewRiskScorer::assess` adds the configured points for each applicable, distinct signal. There is no score cap. The account-age flag and `score_weight` are recorded when the review is created: an account younger than 3 days is flagged and its rating weight is `0.25`; otherwise the weight is `1.00`.
 
-**Laravel files/logic**
+| Signal | Points | Exact trigger |
+|---|---:|---|
+| `young_account` | 15 | `reviewer_is_new_account` was set at submission for an account younger than 3 days. |
+| `page_burst` | 45 | At least 5 non-hidden reviews for the same page in the preceding 24 hours, including the review being assessed. |
+| `new_account_burst` | 45 | At least 3 non-hidden reviews for the page in 24 hours whose authors were each younger than 24 hours when they reviewed. |
+| `severe_unverified_proof` | 50 | Outcome is `scam` or `not_delivered`, and neither `proof_verified_at` nor `score_approved_at` is set. A proof file need not exist to trigger this. |
+| `rating_outcome_mismatch` | 25 | Rating 5 with outcome `scam` or `not_delivered`, or rating 1 with outcome `as_expected`. |
+| `near_duplicate` | 35 | Another user's non-hidden review from the last 30 days has at least 30 normalized characters and is identical after normalization or at least 90% similar. |
+| `links_or_contact` | 20 | Body contains an HTTP/www URL, a domain-like string, an `@handle`, or an Iranian mobile number; Persian and Arabic numerals are normalized for phone detection. |
+| `insulting_language` | 25 | Body contains any configured term: `احمق`, `بی‌شعور`, or `نادان`. |
+| `short_severe_review` | 15 | Outcome is `scam` or `not_delivered` and trimmed body length is under 80 characters. |
+| `rapid_account_reviews` | 60 | Same user has at least 3 non-hidden reviews in 10 minutes across at least 3 pages. |
+| `extreme_rating_pattern` | 30 | User has at least 3 non-hidden reviews in total; every rating is identical and is either 1 or 5. There is no time window. |
+| `shared_young_ip` | 30 | Optional signal, disabled by default: at least 3 distinct accounts with new-account reviews share an HMAC-SHA256 IP hash. The HMAC key is Laravel's app key. |
 
-- `ReviewRiskScorer.php`, `ReviewScoreHoldEvaluator.php`
-- `ReviewVoteController.php`, `ReviewReplyReactionController.php`
-- `ReviewVoteRequest.php`, `ToggleReviewReplyReactionRequest.php`
-- `Review.php`, `ReviewVote.php`, `ReviewReplyVote.php`, `AdminAction.php`
-- `config/integrity.php`
-- `ReviewRiskWorkflowTest.php`, `ReviewVoteWorkflowTest.php`, `ReviewReplyReactionTest.php`
-- Report model/actions and the missing buyer-facing route identified in the blueprint
+The evaluator's other boundaries are: hold threshold `>=30`; quarantine threshold `>=60`; duplicate lookback 30 days, similarity `>=0.90`, minimum normalized length 30; severe-review length `<80`; rapid reviews `>=3` in 10 minutes; extreme pattern `>=3` reviews and rating 1 or 5; shared-IP account count `>=3`. The 3-day new-reviewer age and 24-hour burst age are separate thresholds.
 
-**Expected new files/components**
+- Score below 30: published and included in page statistics.
+- Score 30-59: published, but `held_from_score=true`, so it is excluded from the weighted rating/trust calculations.
+- Score 60 or more: `pending`/quarantined and not public. It is also held from scoring.
+- A recorded manual score approval (`score_approved_at`) bypasses automatic hold/quarantine on later assessments. Hidden status is retained. State transitions create `AdminAction` audit rows; burst triggers can rescore qualifying earlier reviews. Retroactive burst reevaluation is limited to non-hidden, unapproved new-account reviews without verified proof.
+- Page average is `SUM(rating * score_weight) / SUM(score_weight)` over published reviews not held from score. The displayed review count includes published held reviews. The “as expected” percentage is likewise weighted; the problem percentage is its complement. Votes do not change the rating.
+- New review submission limits are 5 per user per hour and, for accounts under 3 days, 2 per user per day. Those are separate from risk-score weights.
 
-- `src/lib/risk/signals.ts`, `evaluate.ts`
-- `src/features/ratings/vote.ts`
-- `src/features/moderation/report.ts`
-- `src/features/moderation/cluster.ts`
-- Abuse event/risk snapshot components
-- Turnstile widget/server verifier
-- Admin risk/flagged-report views
+**Review votes and reply reactions**
+
+- Review vote mutations accept `+1` or `-1`. A buyer must be at least 24 hours old, the review must be published, and the voter cannot be the review author or the owner of the claimed page. Email verification is not required. One mutable vote per user/review is enforced by a unique index; POST creates or changes it, DELETE removes it. Both actions count toward 30 mutations per user per hour.
+- Laravel flags a review once if it has at least 10 dislikes updated in the last hour **or** if more than 50% of all currently stored votes are marked as from new accounts. This share has no minimum sample. The flag adds an audit action and prioritizes the review for administrators; it does not hide the review or affect the rating. The flag is sticky. Laravel marks voters younger than 24 hours as new, which conflicts with the 24-hour vote gate and makes this share signal effectively unreachable through ordinary voting.
+- Review replies use one mutable `+1`/`-1` reaction per user/reply; selecting the same value removes it. The reply must be published and the user authenticated. Laravel does **not** require buyer role or 24-hour account age for reply reactions, and has no reply-reaction rate limit or suspicious-reaction detector. Preserve its distinct authorization rules, while applying the separately approved 30-mutations-per-user-per-hour limit.
+- Helpful review ordering is the sum of all vote values, descending; ties fall back to newest timestamp and ID. Likes/dislikes are visible counts, not rating inputs.
+
+**Reports**
+
+- Laravel has a `Report` model (`review_id`, `user_id`, free-text `reason`, `status`, `admin_note`) and `open`, `resolved`, `dismissed` states. Admins can view the newest 20 open reports per page, resolve or dismiss them, add a note up to 1,000 characters, and optionally hide a review with a required reason. Hiding a review resolves all its other open reports. These actions are audited.
+- There is no buyer-facing report route, request validator, or submission form. Existing rows can be migrated and moderated, but users currently cannot create reports through the Laravel UI. There is no report submission rate limit, duplicate constraint, reason taxonomy, or clustering logic. Phase 5 adds buyer report submission as a new feature: maximum 5 submissions per buyer per rolling 24 hours, one open report per reporter/review, and an admin-only cluster hint at 3 distinct reporters on a review in 24 hours. Cluster reporters count only if their accounts were older than 24 hours when they submitted. Reports and clusters never hide content automatically.
+
+### Weaknesses and plausible abuse (assessment, not a bypass recipe)
+
+- A determined reviewer can spread activity across aged accounts or vary otherwise similar content to reduce the effectiveness of age, burst, and text signals. Account age is not proof of purchase or identity; the 3-day score weight is only a partial mitigation.
+- A seller account cannot submit reviews because store authorization is buyer-only. However, the review request does not explicitly reject the owner of a claimed page, and a separate buyer account is not linked to the seller identity. Cross-account seller self-reviews therefore remain possible.
+- Absolute burst counts are blunt: legitimate attention spikes can trigger holds, while lower-volume or staggered manipulation can stay below the thresholds. Retroactive burst reevaluation only targets a subset of new-account reviews.
+- Text similarity, contact detection, and the three-word insult list are easy to evade by paraphrasing or obfuscation and can also flag benign shared wording, contact context, or criticism. `similar_text` is not calibrated to PageCheck data and compares a broad candidate set.
+- The weighted sum is explainable but manually chosen and uncalibrated; correlated signals can stack. A clean older fake account can have no age penalty and full rating weight.
+- The 10-dislike alert only flags; it neither counters votes nor protects helpful ordering before the threshold. Votes can be changed, deleted, and the suspicious flag is sticky. The new-account share check has no sample floor and conflicts with the 24-hour vote gate.
+- Reply reactions are less constrained than review votes and have no rate limit or abuse flag.
+- Reports cannot be submitted by users at all. If submission is added without limits, duplicate reports or coordinated reporting could overwhelm moderators; report volume must never automatically hide a review.
+
+### Recommended improvements (separate from Laravel behavior)
+
+| Proposal | Incremental cost | False-positive risk / guard |
+|---|---|---|
+| Explicitly reject a review by the exact claimed-page owner; retain buyer-only authorization. Treat possible alternate-account links as an explainable signal, not proof. | Low engineering; no service cost. | Low for the exact owner check; medium-high for inferred account links. Never auto-ban on inferred linkage. |
+| Keep the existing risk score and thresholds for parity, then evaluate thresholds against fixtures and demo cases. Add a configurable page-spike warning/hold based on both absolute volume and account-age mix; no automatic deletion. | Medium engineering; no service cost. | Medium-high during legitimate viral events; keep reason visible and allow manual release. |
+| Keep review-vote eligibility at 24 hours, mark a separate under-3-day risk cohort, and require at least 5 current votes before applying the `>50%` new-account-share alert. Keep the 10 recent-dislike threshold. Add the same 30/hour per-user mutation limit to reply reactions. | Low-medium engineering; no service cost. | Low-medium; alerts only, never silently remove votes. |
+| Add report reason choices, one open report per reporter/review, a 5-per-rolling-24-hour buyer limit, and a cluster hint at 3 distinct reporters/review in 24 hours, counting only accounts older than 24 hours at report time. Clusters prioritize moderation only; they do not prove abuse or hide content. | Medium engineering; PostgreSQL only. | Medium for clusters, low for same-user duplicate prevention; require moderator review. |
+| Turnstile is excluded from Phase 5. Revisit it in Phase 9 only if demo/production abuse evidence warrants the external dependency. | No Phase 5 cost or provider dependency. | Avoids routine user friction and challenge false positives. |
+| If shared-network abuse is demonstrated, enable short-retention HMAC IP clustering. Do not add device fingerprinting or use network matches as a sole decision. | Medium engineering and privacy documentation; no separate database service. | Medium because households, campuses, and mobile carriers share IPs. |
+
+Disposable-email blocklists and device fingerprinting are **not** proposed for Phase 5: maintenance/privacy cost is disproportionate, false positives are high, and neither establishes fraud.
+
+### Phase 5 implementation plan
+
+**Features to implement**
+
+1. Port the scorer as a deterministic, versioned TypeScript evaluator with every Laravel signal, weight, threshold, Persian reason label, and state transition above. Normalize Persian Yeh/Kaf, half-space, and Persian/Arabic digits before duplicate and insult checks; this is a deliberate normalization improvement over Laravel. Preserve the stored new-account `score_weight`; keep voting separate from rating calculation.
+2. Score review contents and proposed revision snapshots independently. Backfill all Phase 4 pending reviews and pending edit revisions in idempotent batches. Evaluate each review at its original `created_at` and each revision at its submission `created_at`; temporal queries must not include later records. Scope review backfill to Phase 4 submission events and revisions with `status=pending`; do not edit the source Laravel database or any production database.
+3. Keep the public current review unchanged while a revision is pending. Store the revision's risk score/reasons/version/time against its proposed snapshot; risk scoring alone does not approve or reject the revision.
+4. Preserve manual decisions during rescore: never unhide a hidden review, clear its reason, undo `score_approved_at`, or change a human decision recorded in `AdminAction`. Recompute risk metadata separately; only apply automatic state transitions to still-pending Phase 4 reviews with no manual override. Lock rows and make reruns safe.
+5. Match review vote eligibility, values, mutability, 30/hour limit, helpful sort, and sticky suspicious-vote behavior. Use the under-3-day cohort and minimum sample of 5 for the share alert; retain the 10-dislike/one-hour trigger. Apply a 30/hour limit to reply-reaction mutations without changing their Laravel role/age eligibility.
+6. Add buyer-facing report submission as a new feature, retain existing imported `Report` rows, validate a reason category, enforce 5 reports per rolling 24 hours and one open report per reporter/review, and display a cluster hint at 3 distinct reporters older than 24 hours in the last 24 hours. Add admin resolve/dismiss auditing; no cluster auto-hides content.
+7. Before Phase 7, provide a small, admin-only interim moderation queue for score-held/quarantined reviews, pending revisions, and open reports. It must support reasoned manual hide, an audited distinct “approve for score” action that sets `score_approved_at`, revision approve/reject, and report resolve/dismiss, with every decision audited. Phase 7 can expand the admin experience; moderation must not be blocked until then. Proof verification waits for working Phase 7 private storage.
+8. Apply changes only through new Prisma migrations. Tests that write to PostgreSQL run only on a disposable Neon child branch, which is deleted and verified absent after the run.
+
+**Laravel files and logic to reference**
+
+- `app/Support/ReviewRiskScorer.php`, `ReviewScoreHoldEvaluator.php`, `config/integrity.php`
+- `app/Models/Review.php`, `Page.php`, `ReviewVote.php`, `ReviewReplyVote.php`, `Report.php`, `AdminAction.php`
+- `app/Http/Controllers/ReviewController.php`, `PageController.php`, `ReviewVoteController.php`, `ReviewReplyReactionController.php`, `AdminController.php`
+- `app/Http/Requests/StoreReviewRequest.php`, `ReviewVoteRequest.php`, `ToggleReviewReplyReactionRequest.php`, `Admin/ReportActionRequest.php`
+- `routes/web.php`; `tests/Unit/ReviewRiskScorerTest.php`; `tests/Feature/ReviewRiskWorkflowTest.php`, `ReviewVoteWorkflowTest.php`, `AdminToolsTest.php`, `PageProfileTest.php`
+
+**Expected Next.js files/components**
+
+- `src/lib/risk/signals.ts`, `evaluate.ts`, `rescore-pending.ts`, and localized risk labels/config
+- `src/features/ratings/vote.ts`, `src/features/moderation/report.ts`, and report-cluster query helper
+- CSRF-protected review-vote, reply-reaction, report, and admin moderation route handlers
+- Buyer report form; review/reply vote controls; a narrowly scoped interim admin risk/report/revision queue
+- Integration fixtures for every reason code, score boundary, manual override, and historical pending record
 
 **Database changes**
 
-- Preserve source risk fields and JSON reason codes
-- `review_submission_events`, `abuse_events`, `rate_limit_windows`, `proof_assets`
-- Optional `ipHash`, `deviceHash`, and event retention timestamps
-- Report unique/cluster indexes and report status constraints
-- Suspicious vote timestamp and audit action
+- Reuse existing review risk fields, `ReviewSubmissionEvent`, votes, reports, `RateLimitWindow`, and `AdminAction`.
+- Add nullable risk score/reason/version/assessment-time fields to `ReviewRevision`; add score version and assessment time to `Review` so old assessments remain explainable.
+- Add nullable validated report reason code while retaining the legacy `reason` text and all existing statuses/rows.
+- Add database checks for vote values `-1` or `1` only after a read-only invalid-value scan; if legacy conflicts exist, preserve them and stop for review instead of deleting or rewriting records. Add a partial unique constraint for one open report per `(review_id,user_id)` only after a read-only duplicate preflight; if legacy conflicts exist, preserve them and use a transactional application guard instead.
+- Keep shared-IP scoring disabled; do not add IP clustering or Turnstile in Phase 5. Revisit Turnstile only in Phase 9.
 
 **Required tests**
 
-- Every existing risk signal and threshold
-- Similar text normalization, links/contact, insults, burst and rapid patterns
-- Quarantine/held/published visibility and proof release
-- Existing vote/reaction suites plus report creation/limits/IDOR
-- Bot challenge integration with provider mock
-- Cluster and disposable-email tests use fixtures; no sole auto-ban
+- Golden Laravel fixtures for all 12 signals, approved Persian normalization, individual points, additive scores, and scores at 29/30/59/60.
+- 3-day versus 24-hour account boundaries; 5/hour and 2/day review limits; new-account weight `0.25`.
+- Page/new-account bursts, retroactive reevaluation eligibility, proof verified/unverified, manual score approval, hidden state, and audit behavior.
+- Weighted page average, held/public visibility, trust percentages, helpful ordering, and proof that votes never affect ratings.
+- Review vote and reply-reaction permissions/limits/unique mutation behavior, alert boundaries (10 dislikes, 5-vote minimum, and strictly more than 50% share), and no automatic content removal.
+- Report authorization, reason validation, one-open-per-reporter duplicate behavior, 5/24-hour rate limit, cluster-only hint (3 eligible reporters), resolve/dismiss/hide audit, and IDOR/CSRF denial.
+- Backfill dry-run/counts, repeated-run idempotency, proposed-revision scoring without changing current review, and manual-decision preservation.
+- No Turnstile integration or provider credentials in Phase 5 tests.
 
 **Completion criteria**
 
-- Existing Laravel fixture reviews produce matching state/risk codes/weights.
-- Coordinated reactions are flagged but never hide or delete content automatically.
-- IDs cannot expose private review/proof/voter data.
-- Report queue and clustering are usable in the admin UI.
+- Matching Laravel fixtures produce the same risk codes, numeric score, hold/quarantine state, weighted rating, and vote ordering, except for the documented Persian normalization and approved vote-alert improvements.
+- Every Phase 4 pending review and pending edit revision is assessed exactly once per scoring version; rerunning does not duplicate records or overwrite human decisions.
+- Review creation, revision, votes, reports, and interim moderation enforce server-side roles, ownership, banned-session restrictions, CSRF, validation, and rate limits.
+- No report cluster or suspicious-vote flag hides/deletes content automatically; a human action and reason are required.
+- Interim admin moderation is usable before Phase 7, and all writes/tests use only the disposable branch.
 
 ## Phase 6 - Seller claims, replies, and support
 
@@ -524,7 +591,8 @@ Create and reuse these Next.js surfaces:
    - Every risk signal and Laravel threshold.
    - Held/quarantined/hidden visibility.
    - Verified proof and approved edits recalculate state.
-   - Votes/reactions mutable, unique, private, limited, and suspicious patterns flagged.
+   - Review votes are mutable/unique, limited to 30 mutations per user per hour, and suspicious patterns are flagged without auto-hiding content.
+   - Reply reactions are mutable/unique and follow their distinct Laravel authorization rules; any added abuse limit is explicitly documented as a Phase 5 improvement.
    - Report submission is available and clusterable.
 
 5. **Admin**

@@ -13,6 +13,7 @@ import {
   getPublicPageStats,
   getPublicReviews,
   PUBLIC_REVIEWS_PER_PAGE,
+  canSubmitReports,
 } from "@/lib/pages/profile-queries";
 import {
   formatCount,
@@ -35,6 +36,7 @@ type SearchParams = {
   sort?: string | string[];
   page?: string | string[];
   status?: string | string[];
+  error?: string | string[];
 };
 
 type PageProps = {
@@ -46,6 +48,19 @@ const flashMessages: Record<string, string> = {
   "review-submitted": "بررسی شما برای نمایش ثبت شد.",
   "review-voted": "رأی شما ثبت شد.",
   "review-vote-removed": "رأی شما برداشته شد.",
+  "report-submitted": "گزارش شما برای بررسی مدیران ثبت شد.",
+  "review-published": "بررسی شما پس از ارزیابی منتشر شد.",
+  "review-held-from-score": "بررسی شما منتشر شد، اما فعلاً در امتیاز صفحه محاسبه نمی‌شود.",
+  "review-quarantined": "بررسی شما برای بازبینی بیشتر نگه داشته شد.",
+};
+
+const errorMessages: Record<string, string> = {
+  report_already_open: "گزارش باز شما برای این بررسی از قبل ثبت شده است.",
+  report_rate_limit: "سقف روزانه‌ی گزارش‌ها پر شده است؛ بعداً دوباره تلاش کنید.",
+  invalid_report_reason: "لطفاً یک دلیل معتبر برای گزارش انتخاب کنید.",
+  report_details_too_long: "توضیح گزارش بیش از حد طولانی است.",
+  cannot_report_own_review: "امکان گزارش بررسی خودتان وجود ندارد.",
+  review_not_reportable: "این بررسی برای گزارش‌دادن در دسترس نیست.",
 };
 
 export async function generateMetadata({
@@ -113,8 +128,11 @@ export default async function PageProfile({ params, searchParams }: PageProps) {
       : Promise.resolve(null),
   ]);
   const viewerCanVote = canVoteOnPageReviews(viewer, page.claimedBy);
+  const viewerCanReport = canSubmitReports(viewer?.role ?? null);
   const status = searchParam(query.status);
   const flashMessage = status ? flashMessages[status] : null;
+  const error = searchParam(query.error);
+  const errorMessage = error ? errorMessages[error] : null;
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -134,6 +152,14 @@ export default async function PageProfile({ params, searchParams }: PageProps) {
               className="mb-5 rounded-2xl border border-primary/20 bg-primary-soft px-4 py-3 text-sm font-semibold text-primary-strong"
             >
               {flashMessage}
+            </p>
+          )}
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-danger"
+            >
+              {errorMessage}
             </p>
           )}
           {stats.heldReviewCount > 0 && (
@@ -194,19 +220,16 @@ export default async function PageProfile({ params, searchParams }: PageProps) {
             />
           </div>
 
-          {viewerCanVote && (
-            <p className="mt-4 rounded-2xl border border-line bg-white/70 px-4 py-3 text-xs leading-6 text-muted">
-              رأی‌های ثبت‌شده نمایش داده می‌شوند؛ ثبت و تغییر رأی در مرحله‌ی بعدی فعال خواهد شد.
-            </p>
-          )}
-
           <div className="mt-5 space-y-4">
             {reviews.length > 0 ? (
               reviews.map((review) => (
                 <ReviewCard
                   key={review.id}
                   review={review}
-                  authenticated={session !== null}
+                  viewerId={viewer?.id ?? null}
+                  canVote={viewerCanVote}
+                  canReact={session !== null}
+                  canReport={viewerCanReport}
                 />
               ))
             ) : (

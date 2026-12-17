@@ -1,5 +1,12 @@
 import { Prisma, ReviewRevisionStatus, ReviewStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import {
+  evaluateRiskFromDatabase,
+} from "@/lib/risk/evaluate";
+import {
+  RISK_SCORING_VERSION,
+  type RiskSubject,
+} from "@/lib/risk/signals";
 import type { ReviewInput } from "@/lib/reviews/validation";
 import { lockBuyer, ReviewActionError, startOfUtcDay } from "./shared";
 
@@ -43,6 +50,10 @@ export async function proposeBuyerReviewRevision({
         purchasedAt: true,
         proofPath: true,
         status: true,
+        createdAt: true,
+        heldFromScore: true,
+        proofVerifiedAt: true,
+        user: { select: { createdAt: true } },
       },
     });
 
@@ -100,6 +111,25 @@ export async function proposeBuyerReviewRevision({
       proof_path: removeProof ? null : review.proofPath,
     };
 
+    const proposedProofPath = removeProof ? null : review.proofPath;
+    const subject: RiskSubject = {
+      id: review.id,
+      userId: review.userId,
+      pageId: review.pageId,
+      rating: input.rating,
+      outcome: input.outcome,
+      body: input.body,
+      status: review.status,
+      createdAt: review.createdAt ?? now,
+      userCreatedAt: review.user.createdAt,
+      proofVerifiedAt:
+        proposedProofPath === review.proofPath ? review.proofVerifiedAt : null,
+      scoreApprovedAt: null,
+      heldFromScore: review.heldFromScore,
+      assessmentAt: now,
+    };
+    const assessment = await evaluateRiskFromDatabase(transaction, subject);
+
     const revision = await transaction.reviewRevision.create({
       data: {
         reviewId,
@@ -108,6 +138,10 @@ export async function proposeBuyerReviewRevision({
         status: ReviewRevisionStatus.pending,
         beforeSnapshot,
         proposedSnapshot,
+        riskScore: assessment.score,
+        riskReasonCodes: assessment.reasonCodes,
+        riskScoringVersion: RISK_SCORING_VERSION,
+        riskAssessedAt: now,
         createdAt: now,
         updatedAt: now,
       },

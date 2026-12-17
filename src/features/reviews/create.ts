@@ -2,6 +2,12 @@ import { ReviewStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { consumeRateLimit } from "@/lib/auth/rate-limit";
 import { isSupportedPlatform } from "@/lib/platforms";
+import {
+  evaluateRiskFromDatabase,
+  persistReviewRisk,
+  rescoreRelatedLiveReviews,
+} from "@/lib/risk/evaluate";
+import type { RiskSubject } from "@/lib/risk/signals";
 import type { ReviewInput } from "@/lib/reviews/validation";
 import { lockBuyer, ReviewActionError, startOfUtcDay } from "./shared";
 
@@ -91,7 +97,19 @@ export async function createBuyerReview({
         createdAt: now,
         updatedAt: now,
       },
-      select: { id: true },
+      select: {
+        id: true,
+        userId: true,
+        pageId: true,
+        rating: true,
+        outcome: true,
+        body: true,
+        status: true,
+        createdAt: true,
+        proofVerifiedAt: true,
+        scoreApprovedAt: true,
+        heldFromScore: true,
+      },
     });
 
     await transaction.reviewSubmissionEvent.create({
@@ -104,6 +122,33 @@ export async function createBuyerReview({
       },
     });
 
-    return review;
+    if (!review.createdAt) {
+      throw new Error("New review is missing its submission timestamp");
+    }
+
+    const subject: RiskSubject = {
+      ...review,
+      userCreatedAt: user.createdAt,
+      assessmentAt: now,
+    };
+    const assessment = await evaluateRiskFromDatabase(transaction, subject);
+    await persistReviewRisk(transaction, {
+      reviewId: review.id,
+      assessment,
+      assessedAt: now,
+      previousStatus: review.status,
+      previousHeldFromScore: review.heldFromScore,
+    });
+    await rescoreRelatedLiveReviews(transaction, {
+      subject,
+      reasonCodes: assessment.reasonCodes,
+      assessedAt: now,
+    });
+
+    return {
+      id: review.id,
+      status: assessment.status,
+      heldFromScore: assessment.heldFromScore,
+    };
   }, { timeout: 15_000 });
 }

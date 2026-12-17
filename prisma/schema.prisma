@@ -152,6 +152,8 @@ model Review {
   riskScore                Int           @default(0) @map("risk_score") @db.SmallInt
   riskReasonCodes          Json?         @map("risk_reason_codes")
   riskIpHash               String?       @map("risk_ip_hash") @db.VarChar(64)
+  riskScoringVersion       Int           @default(0) @map("risk_scoring_version")
+  riskAssessedAt           DateTime?     @map("risk_assessed_at")
   createdAt                DateTime?     @map("created_at")
   updatedAt                DateTime?     @map("updated_at")
 
@@ -190,18 +192,22 @@ model ReviewSubmissionEvent {
 }
 
 model ReviewRevision {
-  id               Int                  @id @default(autoincrement())
-  reviewId         Int                  @map("review_id")
-  userId           Int                  @map("user_id")
-  pendingReviewId  Int?                 @unique @map("pending_review_id")
-  beforeSnapshot   Json                 @map("before_snapshot")
-  proposedSnapshot Json                 @map("proposed_snapshot")
-  status           ReviewRevisionStatus @default(pending)
-  adminId          Int?                 @map("admin_id")
-  adminNote        String?              @map("admin_note")
-  decidedAt        DateTime?            @map("decided_at")
-  createdAt        DateTime?            @map("created_at")
-  updatedAt        DateTime?            @map("updated_at")
+  id                 Int                  @id @default(autoincrement())
+  reviewId           Int                  @map("review_id")
+  userId             Int                  @map("user_id")
+  pendingReviewId    Int?                 @unique @map("pending_review_id")
+  beforeSnapshot     Json                 @map("before_snapshot")
+  proposedSnapshot   Json                 @map("proposed_snapshot")
+  status             ReviewRevisionStatus @default(pending)
+  adminId            Int?                 @map("admin_id")
+  adminNote          String?              @map("admin_note")
+  riskScore          Int?                 @map("risk_score") @db.SmallInt
+  riskReasonCodes    Json?                @map("risk_reason_codes")
+  riskScoringVersion Int                  @default(0) @map("risk_scoring_version")
+  riskAssessedAt     DateTime?            @map("risk_assessed_at")
+  decidedAt          DateTime?            @map("decided_at")
+  createdAt          DateTime?            @map("created_at")
+  updatedAt          DateTime?            @map("updated_at")
 
   review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user   User   @relation("RevisionAuthor", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -266,18 +272,21 @@ model ReviewReplyVote {
 }
 
 model Report {
-  id        Int          @id @default(autoincrement())
-  reviewId  Int          @map("review_id")
-  userId    Int          @map("user_id")
-  reason    String       @db.VarChar(255)
-  status    ReportStatus @default(open)
-  adminNote String?      @map("admin_note")
-  createdAt DateTime?    @map("created_at")
-  updatedAt DateTime?    @map("updated_at")
+  id         Int          @id @default(autoincrement())
+  reviewId   Int          @map("review_id")
+  userId     Int          @map("user_id")
+  reason     String       @db.VarChar(255)
+  reasonCode String?      @map("reason_code") @db.VarChar(32)
+  status     ReportStatus @default(open)
+  adminNote  String?      @map("admin_note")
+  createdAt  DateTime?    @map("created_at")
+  updatedAt  DateTime?    @map("updated_at")
 
   review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@index([reviewId, createdAt], name: "reports_review_id_created_at_index")
+  @@index([userId, createdAt], name: "reports_user_id_created_at_index")
   @@map("reports")
 }
 

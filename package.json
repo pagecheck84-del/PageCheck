@@ -9,13 +9,15 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:antifraud:db": "RUN_ANTIFRAUD_DB_INTEGRATION=1 vitest run tests/risk/phase5.integration.test.ts",
     "test:watch": "vitest",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:validate": "tsx scripts/migration/validate-postgres.ts",
     "migration:sqlite-export": "tsx scripts/migration/export-sqlite.ts",
     "migration:sqlite-import": "tsx scripts/migration/import-postgres.ts",
-    "migration:apply-risk-copy": "tsx scripts/migration/apply-risk-migration-copy.ts"
+    "migration:apply-risk-copy": "tsx scripts/migration/apply-risk-migration-copy.ts",
+    "risk:rescore-pending": "tsx scripts/risk/rescore-pending.ts"
   },
   "keywords": [],
   "author": "",

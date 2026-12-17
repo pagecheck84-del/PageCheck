@@ -92,6 +92,22 @@ export default async function MyReviewsPage({ searchParams }: Props) {
             بررسی شما برای بازبینی در انتظار است و هنوز منتشر نشده است.
           </p>
         )}
+        {status === "review-published" && (
+          <p
+            role="status"
+            className="mt-5 rounded-2xl border border-primary/20 bg-primary-soft px-4 py-3 text-sm leading-7 text-primary-strong"
+          >
+            بررسی شما پس از ارزیابی منتشر شد.
+          </p>
+        )}
+        {status === "review-held-from-score" && (
+          <p
+            role="status"
+            className="mt-5 rounded-2xl border border-[#f1dfbf] bg-[#fff9ed] px-4 py-3 text-sm leading-7 text-[#8a5a21]"
+          >
+            بررسی شما منتشر شد، اما فعلاً در امتیاز صفحه محاسبه نمی‌شود.
+          </p>
+        )}
         {status === "review-edit-pending" && (
           <p
             role="status"
