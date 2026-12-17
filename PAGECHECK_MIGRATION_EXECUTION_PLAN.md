@@ -389,10 +389,14 @@ Disposable-email blocklists and device fingerprinting are **not** proposed for P
 **Exact features**
 
 - Seller registration/pending claim conflict rules
+- Per-claim, 24-character random verification code, single-use and expiring after seven days; sellers can regenerate a pending claim code
+- Persian Instagram DM and Telegram profile-description instructions, including a copy action and admin Instagram link
+- Admin claim queue displays the code and claimed-profile link; approval requires explicit confirmation that the code matches and came from the claimed handle, with an audit record
+- A PostgreSQL partial unique index allows only one pending or approved claim per platform/handle
 - Claim approval/rejection/revoke and owned-page replies once per published review
 - Buyer/seller support tickets and threads, categories/context links, 5 tickets/hour and 20 messages/hour
 - Read timestamps, unread counts, closed-ticket reopen on user reply, admin close/reopen, owner-only access
-- Banned read-only support behavior
+- Banned read-only support behavior; restricted support reads never change read markers
 
 **Laravel files/logic**
 
@@ -413,9 +417,15 @@ Disposable-email blocklists and device fingerprinting are **not** proposed for P
 
 **Database changes**
 
+- Add nullable claim verification code, expiry, and used-at fields through a new Prisma migration
+- Add a partial unique active-claim index after a read-only duplicate-data preflight. Prisma 6.19 cannot represent partial indexes in `schema.prisma`, so retain this constraint as explicit SQL in the migration and verify it directly in PostgreSQL.
 - Preserve all support context set-null FKs
 - One reply/review unique constraint
 - Support indexes and rate-limit event table/counters
+
+**Documented deviation from Laravel**
+
+Laravel creates pending claims without proving page ownership. PageCheck instead requires the seller to publish/send a random code from the claimed profile, then an admin must confirm both the code and its source before approval. The code is retained only while the claim is pending, expires after seven days, and is consumed/cleared on approval. The admin Instagram username is configured with `PAGECHECK_ADMIN_INSTAGRAM_USERNAME`.
 
 **Required tests**
 

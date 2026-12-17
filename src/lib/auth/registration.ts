@@ -3,6 +3,7 @@ import { hashPassword, createOpaqueToken, hashOpaqueToken } from "@/lib/auth/cry
 import { prisma } from "@/lib/db";
 import { normalizeSellerHandle } from "@/lib/auth/handles";
 import type { SupportedPlatform } from "@/lib/platforms";
+import { createClaimVerification } from "@/features/claims/code";
 
 export const EMAIL_VERIFICATION_TTL_MS = 60 * 60 * 1000;
 
@@ -48,6 +49,7 @@ export async function registerUser(
   const expiresAt = new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS);
 
   let sellerHandle: ReturnType<typeof normalizeSellerHandle> | null = null;
+  let claimVerification: ReturnType<typeof createClaimVerification> | null = null;
   if (input.role === "seller") {
     if (!input.platform || !input.handle) {
       throw new RegistrationError("Seller platform and handle are required", 400);
@@ -57,13 +59,16 @@ export async function registerUser(
     if (!sellerHandle.ok) {
       throw new RegistrationError(sellerHandle.error, 400);
     }
+    claimVerification = createClaimVerification(now);
   }
 
   try {
     const user = await client.$transaction(async (transaction) => {
       if (sellerHandle) {
-        await transaction.$queryRaw`
-          SELECT pg_advisory_xact_lock(hashtext(${`${sellerHandle.platform}:${sellerHandle.handleKey}`}::text))
+        await transaction.$queryRaw<{ lock: string }[]>`
+          SELECT pg_advisory_xact_lock(
+            hashtext(${`${sellerHandle.platform}:${sellerHandle.handleKey}`}::text)
+          )::text AS "lock"
         `;
 
         const [claim, page] = await Promise.all([
@@ -71,7 +76,7 @@ export async function registerUser(
             where: {
               platform: sellerHandle.platform,
               handleKey: sellerHandle.handleKey,
-              status: "pending",
+              status: { in: ["pending", "approved"] },
             },
             select: { id: true },
           }),
@@ -96,11 +101,13 @@ export async function registerUser(
           email,
           password: passwordHash,
           role: input.role === "seller" ? "seller" : "buyer",
+          createdAt: now,
+          updatedAt: now,
         },
         select: { id: true, name: true, email: true, role: true },
       });
 
-      if (sellerHandle) {
+      if (sellerHandle && claimVerification) {
         await transaction.pageClaim.create({
           data: {
             userId: createdUser.id,
@@ -108,6 +115,10 @@ export async function registerUser(
             handle: sellerHandle.handle,
             handleKey: sellerHandle.handleKey,
             status: "pending",
+            verificationCode: claimVerification.code,
+            verificationCodeExpiresAt: claimVerification.expiresAt,
+            createdAt: now,
+            updatedAt: now,
           },
         });
       }
@@ -130,7 +141,18 @@ export async function registerUser(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      throw new RegistrationError("email_unavailable", 409);
+      const target = Array.isArray(error.meta?.target)
+        ? error.meta.target.join(",")
+        : String(error.meta?.target ?? "");
+      if (
+        target.includes("page_claims_one_active_platform_handle_unique") ||
+        (target.includes("platform") && target.includes("handle_key"))
+      ) {
+        throw new RegistrationError("handle_unavailable", 409);
+      }
+      if (target.includes("email")) {
+        throw new RegistrationError("email_unavailable", 409);
+      }
     }
     throw error;
   }
