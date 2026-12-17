@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { MarkSupportMessagesRead } from "@/app/_components/MarkSupportMessagesRead";
 import { Phase6Notice } from "@/app/_components/Phase6Notice";
-import { RestrictedSupportHeader } from "@/app/_components/RestrictedSupportHeader";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { isSupportedPlatform } from "@/lib/platforms";
@@ -51,7 +50,7 @@ export default async function SupportTicketPage({ params, searchParams }: Props)
 
   return (
     <div className="min-h-screen bg-canvas">
-      {session.isRestricted ? <RestrictedSupportHeader /> : <SiteHeader />}
+      <SiteHeader session={session} />
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-7 lg:px-10">
         <Link href="/support" className="text-sm font-bold text-primary">بازگشت به پشتیبانی</Link>
         <header className="my-6">

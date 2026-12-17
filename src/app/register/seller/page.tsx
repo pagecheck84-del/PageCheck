@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { AuthPageHeader } from "@/app/_components/AuthPageHeader";
 import { Feedback } from "@/app/_components/Feedback";
+import { getCurrentSession } from "@/lib/auth/session";
+import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { redirect } from "next/navigation";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function SellerRegisterPage({ searchParams }: Props) {
+  const session = await getCurrentSession();
+  if (session) {
+    redirect(getPostLoginDestination(session.user.role, session.isRestricted));
+  }
+
   const params = await searchParams;
 
   return (

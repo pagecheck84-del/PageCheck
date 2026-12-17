@@ -20,11 +20,9 @@ function messageFor(code: string | null): string | null {
 export function LoginForm({
   initialError,
   initialStatus,
-  redirectTo,
 }: {
   initialError?: string;
   initialStatus?: string;
-  redirectTo?: string;
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -56,13 +54,13 @@ export function LoginForm({
         return;
       }
 
-      const redirectTo =
+      const destination =
         result && typeof result === "object" && "redirectTo" in result &&
         typeof result.redirectTo === "string"
           ? result.redirectTo
-          : "/profile";
+          : "/";
       setSuccess("ورود موفق بود؛ در حال انتقال به حساب شما…");
-      router.replace(redirectTo);
+      router.replace(destination);
       router.refresh();
     } catch {
       setError("ارتباط برقرار نشد. اینترنت را بررسی و دوباره تلاش کنید.");
@@ -95,10 +93,6 @@ export function LoginForm({
           <p>{success}</p>
         </div>
       )}
-      {redirectTo && (
-        <input type="hidden" name="redirectTo" value={redirectTo} />
-      )}
-
       <div className="space-y-2">
         <label htmlFor="email" className="block text-sm font-bold text-ink">
           رایانامه

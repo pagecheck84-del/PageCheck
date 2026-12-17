@@ -7,8 +7,18 @@ const authPublicPaths = new Set([
   "/api/auth/logout",
 ]);
 
+const guestOnlyPagePaths = new Set([
+  "/login",
+  "/register",
+  "/register/seller",
+]);
+
 export function isPublicAuthPath(pathname: string): boolean {
   return authPublicPaths.has(pathname);
+}
+
+export function isGuestOnlyPagePath(pathname: string): boolean {
+  return guestOnlyPagePaths.has(pathname);
 }
 
 export function isPublicPagePath(pathname: string): boolean {
@@ -37,13 +47,6 @@ export function isRestrictedSessionAllowed(
   }
 
   return pathname === "/support" || /^\/support\/[1-9]\d*$/.test(pathname);
-}
-
-export function isBuyerReviewReturnPath(pathname: string): boolean {
-  return (
-    /^\/pages\/[1-9]\d*\/reviews\/create$/.test(pathname) ||
-    /^\/my-reviews(?:\/[1-9]\d*\/edit)?$/.test(pathname)
-  );
 }
 
 export function isStateChangingMethod(method: string): boolean {

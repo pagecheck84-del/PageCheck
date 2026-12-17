@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ButtonLink, SiteHeader } from "@/app/_components/SiteHeader";
 import { HomeSearch } from "@/app/_components/HomeSearch";
 import { PageCard } from "@/app/_components/pages/PageCard";
+import { getCurrentSession } from "@/lib/auth/session";
 import {
   HandleInputError,
   normalizeHandle,
@@ -69,9 +70,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     }
   }
 
-  const [recentPages, searchResults] = await Promise.all([
+  const [recentPages, searchResults, session] = await Promise.all([
     getRecentPublicPages(),
     normalized ? findPublicPagesByHandle(normalized) : Promise.resolve(null),
+    getCurrentSession(),
   ]);
 
   if (searchResults?.length === 1) {
@@ -81,7 +83,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   return (
     <main className="min-h-screen overflow-hidden bg-canvas">
-      <SiteHeader />
+      <SiteHeader homePage session={session} />
 
       <section className="relative px-4 pb-14 pt-8 sm:px-7 sm:pb-20 sm:pt-12 lg:px-10 lg:pt-14">
         <div
@@ -357,9 +359,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               </p>
             </div>
           </div>
-          <ButtonLink href="/register" variant="outline" className="shrink-0">
-            به جمع خریداران بپیوندید
-          </ButtonLink>
+          {!session && (
+            <ButtonLink href="/register" variant="outline" className="shrink-0">
+              به جمع خریداران بپیوندید
+            </ButtonLink>
+          )}
         </div>
       </section>
 
@@ -369,8 +373,12 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <p>تجربه‌ی واقعی، انتخاب مطمئن‌تر.</p>
           <div className="flex items-center gap-4">
             <Link href="/support" className="transition hover:text-primary">پشتیبانی</Link>
-            <Link href="/login" className="transition hover:text-primary">ورود</Link>
-            <Link href="/register" className="transition hover:text-primary">ثبت‌نام</Link>
+            {!session && (
+              <>
+                <Link href="/login" className="transition hover:text-primary">ورود</Link>
+                <Link href="/register" className="transition hover:text-primary">ثبت‌نام</Link>
+              </>
+            )}
           </div>
         </div>
       </footer>

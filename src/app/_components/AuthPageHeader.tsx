@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Brand } from "@/app/_components/SiteHeader";
+import { Brand } from "@/app/_components/Brand";
 
 export function AuthPageHeader({
   href = "/login",

@@ -1,25 +1,27 @@
 import Link from "next/link";
 import { LoginForm } from "@/app/_components/LoginForm";
 import { SiteHeader } from "@/app/_components/SiteHeader";
-import { isBuyerReviewReturnPath } from "@/lib/auth/access";
+import { getCurrentSession } from "@/lib/auth/session";
+import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { redirect } from "next/navigation";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function LoginPage({ searchParams }: Props) {
+  const session = await getCurrentSession();
+  if (session) {
+    redirect(getPostLoginDestination(session.user.role, session.isRestricted));
+  }
+
   const params = await searchParams;
   const error = typeof params.error === "string" ? params.error : undefined;
   const status = typeof params.status === "string" ? params.status : undefined;
-  const redirectTo =
-    typeof params.redirectTo === "string" &&
-    isBuyerReviewReturnPath(params.redirectTo)
-      ? params.redirectTo
-      : undefined;
 
   return (
     <main className="min-h-screen bg-canvas">
-      <SiteHeader loginPage />
+      <SiteHeader />
       <section className="relative overflow-hidden px-4 py-9 sm:px-7 sm:py-14 lg:px-10 lg:py-16">
         <div
           aria-hidden="true"
@@ -94,7 +96,6 @@ export default async function LoginPage({ searchParams }: Props) {
                 <LoginForm
                   initialError={error}
                   initialStatus={status}
-                  redirectTo={redirectTo}
                 />
               </div>
 

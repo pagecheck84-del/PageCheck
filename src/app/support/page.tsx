@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Phase6Notice } from "@/app/_components/Phase6Notice";
-import { RestrictedSupportHeader } from "@/app/_components/RestrictedSupportHeader";
 import { SiteHeader } from "@/app/_components/SiteHeader";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -52,7 +51,7 @@ export default async function SupportIndexPage({ searchParams }: Props) {
 
   return (
     <div className="min-h-screen bg-canvas">
-      {session.isRestricted ? <RestrictedSupportHeader /> : <SiteHeader />}
+      <SiteHeader session={session} />
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-7 lg:px-10">
         <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>

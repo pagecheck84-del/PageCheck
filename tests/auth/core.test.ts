@@ -7,7 +7,7 @@ import {
 } from "../../src/lib/auth/crypto";
 import { getRequestSession } from "../../src/lib/auth/session";
 import {
-  isBuyerReviewReturnPath,
+  isGuestOnlyPagePath,
   isPublicAuthPath,
   isRestrictedSessionAllowed,
   isStateChangingMethod,
@@ -76,6 +76,13 @@ describe("restricted-session route policy", () => {
     expect(isPublicAuthPath("/api/auth/profile")).toBe(false);
   });
 
+  it("recognizes only the guest-only login and registration pages", () => {
+    expect(isGuestOnlyPagePath("/login")).toBe(true);
+    expect(isGuestOnlyPagePath("/register")).toBe(true);
+    expect(isGuestOnlyPagePath("/register/seller")).toBe(true);
+    expect(isGuestOnlyPagePath("/forgot-password")).toBe(false);
+  });
+
   it("identifies state-changing methods", () => {
     expect(isStateChangingMethod("GET")).toBe(false);
     expect(isStateChangingMethod("HEAD")).toBe(false);
@@ -83,13 +90,6 @@ describe("restricted-session route policy", () => {
     expect(isStateChangingMethod("DELETE")).toBe(true);
   });
 
-  it("allows only buyer review destinations as post-login return paths", () => {
-    expect(isBuyerReviewReturnPath("/pages/42/reviews/create")).toBe(true);
-    expect(isBuyerReviewReturnPath("/my-reviews")).toBe(true);
-    expect(isBuyerReviewReturnPath("/my-reviews/42/edit")).toBe(true);
-    expect(isBuyerReviewReturnPath("//attacker.example")).toBe(false);
-    expect(isBuyerReviewReturnPath("/admin/users")).toBe(false);
-  });
 });
 
 describe("same-origin CSRF validation", () => {

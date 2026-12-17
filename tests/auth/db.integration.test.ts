@@ -192,9 +192,13 @@ describe.skipIf(!enabled)("authentication database integration", () => {
       createRequest("/api/auth/login", undefined, {
         email: legacyUser.email,
         password: "legacy password for integration",
+        redirectTo: "/my-reviews",
       }),
     );
     expect(loginResponse.status).toBe(303);
+    expect(loginResponse.headers.get("location")).toBe(
+      "https://pagecheck.test/",
+    );
     const loginCookie = loginResponse.headers.get("set-cookie") ?? "";
     const loginToken = loginCookie.match(/pagecheck_session=([^;]+)/)?.[1];
     expect(loginToken).toBeTruthy();
@@ -202,6 +206,34 @@ describe.skipIf(!enabled)("authentication database integration", () => {
 
     const currentSession = await resolveSession(loginToken ?? null);
     expect(currentSession?.userId).toBe(legacyUser.id);
+    const seller = await createUser(UserRole.seller);
+    const bannedBuyer = await createUser(UserRole.buyer, {
+      bannedAt: new Date(),
+    });
+
+    for (const user of [admin, seller]) {
+      rateLimitIdentities.push(["login-account", user.email]);
+      const roleLoginResponse = await login(
+        createRequest("/api/auth/login", undefined, {
+          email: user.email,
+          password: "legacy password for integration",
+        }),
+      );
+      expect(roleLoginResponse.headers.get("location")).toBe(
+        "https://pagecheck.test/",
+      );
+    }
+
+    rateLimitIdentities.push(["login-account", bannedBuyer.email]);
+    const bannedLoginResponse = await login(
+      createRequest("/api/auth/login", undefined, {
+        email: bannedBuyer.email,
+        password: "legacy password for integration",
+      }),
+    );
+    expect(bannedLoginResponse.headers.get("location")).toBe(
+      "https://pagecheck.test/support",
+    );
     const secondSession = await createSession(legacyUser.id, false, new Request("https://pagecheck.test"));
     expect(await listActiveSessions(legacyUser.id, currentSession?.id ?? "")).toHaveLength(1);
 

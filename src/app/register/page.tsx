@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { AuthPageHeader } from "@/app/_components/AuthPageHeader";
+import { getCurrentSession } from "@/lib/auth/session";
+import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { redirect } from "next/navigation";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -16,6 +19,11 @@ const errorMessages: Record<string, string> = {
 };
 
 export default async function RegisterPage({ searchParams }: Props) {
+  const session = await getCurrentSession();
+  if (session) {
+    redirect(getPostLoginDestination(session.user.role, session.isRestricted));
+  }
+
   const params = await searchParams;
   const error = typeof params.error === "string" ? params.error : null;
   const errorMessage = error

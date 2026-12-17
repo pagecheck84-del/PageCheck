@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { SiteHeader } from "@/app/_components/SiteHeader";
+import { Brand } from "@/app/_components/Brand";
 
 export default function PageProfileError({
   error,
@@ -17,7 +17,11 @@ export default function PageProfileError({
 
   return (
     <main className="min-h-screen bg-canvas">
-      <SiteHeader />
+      <header className="relative z-10 border-b border-line/80 bg-canvas/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[76px] max-w-7xl items-center px-4 sm:px-7 lg:px-10">
+          <Brand />
+        </div>
+      </header>
       <section className="mx-auto max-w-2xl px-4 py-20 text-center sm:px-7">
         <p className="text-sm font-extrabold text-danger">خطا در بارگذاری</p>
         <h1 className="mt-3 text-3xl font-black text-ink">
